@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Thunder, your desktop buddy",
   "short_name": "Thunder",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A pixel art puppy, cat or frog who walks, climbs and naps on the pages you visit, and keeps your notes.",
   "minimum_chrome_version": "121",
   "incognito": "not_allowed",

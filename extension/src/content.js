@@ -69,10 +69,11 @@
   function land(on) { support = on; dropped = null; body.vx = body.vy = 0; send('landed'); }
 
   function keepFooting() {
-    if (!support || goal?.rope || drag) return;
+    if (goal?.rope || drag) return;
+    if (!support) return send('airborne');       // nothing under him, whatever the reason: fall
     if (support === 'floor') { body.y = view().height; body.x = T.clamp(body.x, 24, Math.max(24, view().width - 24)); return; }
     const box = T.boxOf(support);
-    const gone = !support.isConnected || !box.width || box.top < 60 || box.top > view().height;
+    const gone = !support.isConnected || !box.width || box.top < T.ROOM_ABOVE || box.top > view().height;
     if (gone || body.x < box.left - 4 || body.x > box.right + 4) leave({ vx: 0.05 * body.facing });
     else body.y = box.top;
   }
@@ -135,7 +136,7 @@
     const editable = el && el !== host && (el.isContentEditable || el.matches?.('textarea,input:not([type=button],[type=submit],[type=checkbox],[type=radio],[type=range])'));
     const f = editable && el.getBoundingClientRect();
     const over = !!f && !drag && body.x + 44 > f.left && body.x - 44 < f.right && body.y > f.top && body.y - 100 < f.bottom;
-    if (over && !faded && !still() && doing !== 'notepad' && doing !== 'think') {
+    if (over && !faded && support && !still() && doing !== 'notepad' && doing !== 'think') {
       const room = view().width;
       const x = f.right + 70 < room ? f.right + 70 : f.left - 70 > 0 ? f.left - 70 : null;
       if (x !== null) { send('start', { activity: 'walk' }); doing = 'walk'; since = now; goal = { x }; }
