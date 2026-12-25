@@ -1,8 +1,7 @@
 const $ = (id) => document.getElementById(id);
-const DEFAULTS = { characterId: 'thunder', enabled: true, quiet: false, bannerOn: true, disabledSites: [] };
 (async () => {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  const settings = { ...DEFAULTS, ...(await chrome.storage.local.get('settings')).settings };
+  const settings = Thunder.mergeSettings((await chrome.storage.local.get('settings')).settings);
   const site = /^(https?|file):/.test(tab?.url ?? '') ? new URL(tab.url).hostname : null;
   const ask = (type) => chrome.tabs.sendMessage(tab.id, { type }, { frameId: 0 }).catch(() => null);
 
@@ -22,8 +21,8 @@ const DEFAULTS = { characterId: 'thunder', enabled: true, quiet: false, bannerOn
 
   let focus = null;
   function showFocus() {
-    const left = focus ? Math.max(0, focus.endsAt - Date.now()) : 0, s = Math.ceil(left / 1000);
-    $('focus-text').textContent = left ? `Focusing: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} left` : 'Focus timer';
+    const left = Thunder.pomodoro.left(focus, Date.now()), s = Math.ceil(left / 1000);
+    $('focus-text').textContent = left ? `${focus?.pausedLeft ? 'Paused' : focus?.phase && focus.phase !== 'focus' ? 'Break' : 'Focusing'}: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} left` : 'Focus timer';
     $('focus-buttons').hidden = !!left; $('focus-stop').hidden = !left;
   }
   const readFocus = async () => { ({ focus } = await chrome.storage.local.get('focus')); showFocus(); };
@@ -50,6 +49,7 @@ const DEFAULTS = { characterId: 'thunder', enabled: true, quiet: false, bannerOn
   $('quiet').onchange = (e) => { settings.quiet = e.target.checked; save(); };
   $('banner').onchange = (e) => { settings.bannerOn = e.target.checked; save(); };
   $('site').onchange = (e) => { settings.disabledSites = settings.disabledSites.filter((s) => s !== site); if (!e.target.checked) settings.disabledSites.push(site); save(); };
+  $('more').onclick = async () => { if (!await chrome.tabs.sendMessage(tab.id, { type: 'run', action: 'settings' }, { frameId: 0 }).catch(() => null)) await chrome.runtime.sendMessage({ type: 'open-window', view: 'settings' }); window.close(); };
   $('notes').onclick = async () => { await ask('toggle-notepad'); window.close(); };
   $('time').onclick = async () => { await ask('show-time'); window.close(); };
   render();

@@ -1,0 +1,47 @@
+(() => {
+  const T = globalThis.Thunder, P = T.panel, { el } = T;
+  const GESTURES = { click: 'Click', double: 'Double-click', triple: 'Triple-click', right: 'Right-click', long: 'Press and hold', shift: 'Shift + click', alt: 'Alt + click' };
+
+  P.view('settings', { title: 'Settings', async show(box) {
+    const s = () => P.settings();
+    const pick = (label, value, options, save) => el('label', { className: 'set' }, label, el('select', { 'aria-label': label, on: { change: P.try((e) => save(e.target.value)) } },
+      ...Object.entries(options).map(([v, text]) => el('option', { value: v, selected: v === String(value) }, text))));
+    const check = (label, key) => el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: s()[key], data: { key }, on: { change: P.try((e) => P.save({ [key]: e.target.checked })) } }), label);
+    const slide = (label, value, min, max, step, show, save) => {
+      const out = el('span', { className: 'soft' }, show(value));
+      return el('label', { className: 'set' }, el('span', {}, label, ' ', out), el('input', { type: 'range', 'aria-label': label, min, max, step, value, on: { input: (e) => { out.textContent = show(+e.target.value); }, change: P.try((e) => save(+e.target.value)) } }));
+    };
+    const look = (k) => (v) => P.save({ look: { ...s().look, [k]: v } });
+    const percent = (v) => `${Math.round(v * 100)}%`;
+    const does = { none: 'Nothing', ...Object.fromEntries(T.ACTIONS.filter((a) => !['show-pet', 'command-center'].includes(a.id) || a.id === 'command-center').map((a) => [a.id, a.label])) };
+    const about = el('p', { className: 'soft' }, T.PERSONALITIES[s().personality].about);
+    const { progress } = await P.local.get('progress'), open = T.unlocked(progress);
+
+    box.append(
+      el('h2', {}, 'Look'),
+      ...(T.HATS ? [pick('Wears', s().look.hat, Object.fromEntries(Object.entries(T.HATS).filter(([id, h]) => h.free || open.includes(id) || id === s().look.hat).map(([id, h]) => [id, h.label])), look('hat')),
+        el('p', { className: 'soft' }, `${Object.entries(T.HATS).filter(([id, h]) => !h.free && !open.includes(id)).length} more to earn in Achievements.`)] : []),
+      slide('Size', s().look.scale, 0.5, 1.5, 0.25, percent, look('scale')),
+      slide('Visibility', s().look.opacity, 0.3, 1, 0.1, percent, look('opacity')),
+      el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: s().look.nightClothes, on: { change: P.try((e) => look('nightClothes')(e.target.checked)) } }), 'Wear pyjamas at night'),
+      pick('Colours of menus', s().theme, { auto: 'Same as Chrome', light: 'Light', dark: 'Dark' }, (theme) => P.save({ theme })),
+      el('h2', {}, 'Personality'),
+      pick('Type', s().personality, Object.fromEntries(Object.entries(T.PERSONALITIES).map(([k, v]) => [k, v.label])), async (personality) => { await P.save({ personality }); about.textContent = T.PERSONALITIES[personality].about; }), about,
+      pick('Random antics', s().frequency, { off: 'Never', calm: 'Seldom', normal: 'Normal', lively: 'Often' }, (frequency) => P.save({ frequency })),
+      check('Stay in one place', 'quiet'), check('Say hello', 'greetings'), check('Announce the time every hour', 'bannerOn'), check('Make sounds', 'sound'),
+      slide('Volume', s().volume, 0, 1, 0.1, percent, (volume) => P.save({ volume })),
+      el('h2', {}, 'Gestures'),
+      ...Object.entries(GESTURES).map(([k, label]) => pick(label, s().gestures[k], does, (v) => P.save({ gestures: { ...s().gestures, [k]: v } }))),
+      pick('Touch sensitivity', s().sensitivity, { relaxed: 'Relaxed', normal: 'Normal', quick: 'Quick' }, (sensitivity) => P.save({ sensitivity })),
+      pick('When put down', s().putDown, { stay: 'Stay there', fall: 'Fall and wander' }, (putDown) => P.save({ putDown })),
+      check('Save text dropped on your buddy', 'dropText'), check('Save links dropped on your buddy', 'dropLink'),
+      el('h2', {}, 'On web pages'),
+      check('Show a menu when I select text', 'selectionBar'), check('Show how far I have read on long pages', 'progressBar'), check('Show where links lead before I click', 'linkPreview'), check('Remember where I stopped reading', 'rememberScroll'), check('Preview screenshots before downloading', 'shotPreview'),
+      el('h2', {}, 'Hidden on'),
+      s().disabledSites.length ? el('ul', { className: 'items' }, ...s().disabledSites.map((site) => el('li', {}, el('span', { className: 'grow' }, site), P.button('Show again', async (e) => { await P.save({ disabledSites: s().disabledSites.filter((x) => x !== site) }); e.target.closest('li').remove(); })))) : el('p', { className: 'soft' }, 'No websites.'),
+      el('h2', {}, 'Keyboard shortcuts'),
+      ...(await chrome.commands.getAll()).filter((c) => c.name !== '_execute_action').map((c) => el('div', { className: 'set' }, c.description, el('strong', {}, c.shortcut || 'Not set'))),
+      P.button('Change shortcuts', () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' })),
+    );
+  } });
+})();

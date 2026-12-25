@@ -19,13 +19,14 @@
   root.innerHTML = `<style>
     .buddy{position:absolute;left:0;top:0;will-change:transform}
     .buddy.faded{opacity:.25}
-    canvas{position:absolute;image-rendering:pixelated;pointer-events:none}
-    button{all:unset;position:absolute;left:-36px;top:-84px;width:72px;height:84px;pointer-events:auto;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
+    .buddy canvas,.plane{position:absolute;image-rendering:pixelated;pointer-events:none}
+    .buddy button{all:unset;position:absolute;left:-36px;top:-84px;width:72px;height:84px;pointer-events:auto;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
     .faded button{pointer-events:none}
-    button:active{cursor:grabbing}
+    .buddy button:active{cursor:grabbing} .buddy button:focus-visible{outline:3px solid #4b57d6}
     .rope{position:absolute;width:4px;margin-left:-2px;background:repeating-linear-gradient(#ffd84a 0 6px,#f2a32c 6px 10px);outline:2px solid #221f3d;display:none}
     iframe{position:absolute;border:0;width:328px;pointer-events:auto;color-scheme:light;background:none}
     iframe[hidden]{display:none}
+    .panel{width:400px;top:12px;right:12px;box-shadow:0 10px 24px rgba(20,16,50,.28)}
     .plane{position:absolute;left:0;top:0;width:51px;height:39px;display:none}
     .card{width:316px;height:150px}
   </style><canvas class="plane"></canvas><div class="rope"></div><div class="buddy"><canvas></canvas><button tabindex="-1" ></button></div>`;
@@ -41,13 +42,17 @@
   let goal = null;                // { x } while walking, { el, rope } while climbing
   let doing = 'idle', since = clock();
   let pointer = { x: -999, y: -999, t: 0 }, lastStartle = -1e9;
+  let pin = null, peeking = false, tune = T.tuning(T.DEFAULTS), wasShown = false, scrollY0 = scrollY, scrollAt = 0, capturing = false;
+  let panel = null, panelReady = false, lastTouch = null;
+  const moods = T.createMoods(), sound = T.createSound();
   let drag = null, stroke = { turns: [], from: 0, dir: 0 };
   let focus = null, night = false, unseen = 0, card = null, cardReady = false, planned = false;
   let frame = null, frameReady = false, frameBlocked = false, faded = false, fadeCheck = 0, typedAt = -1e9, movedAway = -1e9, hour = null, hourCheck = 0;
 
   const send = (type, data) => brain.send(type, clock(), data);
   const floorBox = () => ({ left: 0, right: view().width, top: view().height });
-  const boxOf = (s) => (s === 'floor' ? floorBox() : T.boxOf(s));
+  const boxOf = (s) => (s === 'floor' ? floorBox() : s === 'cloud' ? { left: body.x - 40, right: body.x + 40, top: body.y } : T.boxOf(s));
+  const size = () => settings?.look.scale ?? 1;
   const still = () => reducedMotion.matches;
   // Everyone walks at the same average speed; a hopper does it in the air.
   function advance(x, dt) {
@@ -56,11 +61,12 @@
     lift = hop.lift;
     return T.walkToward(body, x, dt * hop.pace);
   }
-  const setQuiet = () => send('quiet', { on: !!settings?.quiet || still() });
+  const setQuiet = () => send('quiet', { on: !!settings?.quiet || still() || !!pin });
 
   // --- Movement ---
   function leave({ vx = 0, vy = 0, through = null } = {}) {
     if (support === null && !goal?.rope) return;
+    if (support === 'cloud') setPin(null);
     support = null; dropped = through; ledgesStale = true;
     body.vx = vx; body.vy = vy; body.y = Math.max(body.y, 60);
     if (goal?.rope) goal.rope = false;
@@ -68,8 +74,38 @@
   }
   function land(on) { support = on; dropped = null; body.vx = body.vy = 0; send('landed'); }
 
-  function keepFooting() {
+  // --- Put down by hand: stays there, on a little cloud, or half hidden behind an edge ---
+  function setPin(next, tellAll = true) {
+    pin = next; setQuiet();
+    if (tellAll) ask({ type: 'spot', x: body.x / view().width, pin });
+  }
+  function usePin(next) {
+    if (drag || JSON.stringify(next) === JSON.stringify(pin)) return;
+    const had = !!pin; setPin(next ?? null, false);
+    if (pin) { goal = null; support = 'cloud'; send('landed'); placePin(1e9); } else if (had && support === 'cloud') support = 'floor';
+  }
+  function putDown() {
+    const { width: w, height: h } = view(), s = size(), near = 64;
+    const edge = body.x < near ? 'left' : body.x > w - near ? 'right' : null;
+    const y = body.y > h - near / 2 ? 1 : body.y - 96 * s < near / 2 ? 0 : body.y / h;
+    support = 'cloud'; send('landed'); setPin({ x: body.x / w, y, edge });
+  }
+  function placePin(dt) {
+    const { width: w, height: h } = view(), s = size();
+    const close = Math.hypot(pointer.x - body.x, pointer.y - (body.y - 40 * s)) < 150;
+    const busy = close || ui.menuOpen() || ui.bubble() || notepadOpen() || !['idle', 'sleep', 'sit', 'yawn'].includes(doing);
+    const inner = 44 * s, hidden = -4 * s;
+    let x = T.clamp(pin.x * w, inner, Math.max(inner, w - inner));
+    if (pin.edge) { x = busy ? inner : hidden; if (pin.edge === 'right') x = w - x; if (!close) body.facing = pin.edge === 'left' ? 1 : -1; }
+    const gap = x - body.x;
+    peeking = !!pin.edge && Math.abs(gap) > 0.5;
+    body.x = Math.abs(gap) < 0.5 || still() ? x : body.x + gap * Math.min(1, dt * 0.01);
+    body.y = T.clamp(pin.y * h, Math.min(96 * s, h), h);
+  }
+
+  function keepFooting(dt) {
     if (goal?.rope || drag) return;
+    if (support === 'cloud') return placePin(dt);
     if (!support) return send('airborne');       // nothing under him, whatever the reason: fall
     if (support === 'floor') { body.y = view().height; body.x = T.clamp(body.x, 24, Math.max(24, view().width - 24)); return; }
     const box = T.boxOf(support);
@@ -137,7 +173,7 @@
     const f = editable && el.getBoundingClientRect();
     const over = !!f && !drag && body.x + 44 > f.left && body.x - 44 < f.right && body.y > f.top && body.y - 100 < f.bottom;
     // Many sites focus a search box on load, so move only for real typing.
-    if (over && now - typedAt < 1500 && now - movedAway > 5000 && support && !still() && doing !== 'notepad' && doing !== 'think') {
+    if (over && now - typedAt < 1500 && now - movedAway > 5000 && support && support !== 'cloud' && !still() && doing !== 'notepad' && doing !== 'think') {
       const room = view().width;
       const x = f.right + 70 < room ? f.right + 70 : f.left - 70 > 0 ? f.left - 70 : null;
       if (x !== null) { send('start', { activity: 'walk' }); doing = 'walk'; since = now; goal = { x }; movedAway = now; }
@@ -166,7 +202,7 @@
     if (!host.isConnected) document.documentElement.append(host);
     const now = clock(), dt = Math.min(now - last, 100);
     last = now;
-    checkHour(now); checkField(now); keepFooting();
+    checkHour(now); checkField(now); keepFooting(dt);
 
     const { activity, text } = brain.tick(now);
     if (activity !== doing) {
@@ -184,7 +220,8 @@
     else if (activity === 'climb') climb(dt);
 
     draw(now, activity, text);
-    const smooth = drag || goal || !support || activity === 'banner';
+    if (ui.bubble()) ui.follow();
+    const smooth = drag || goal || !support || peeking || activity === 'banner';
     timer = smooth ? requestAnimationFrame(step) : -setTimeout(step, 80);
   }
   function draw(now, activity, text) {
@@ -196,8 +233,8 @@
       if (Math.abs(dx) > 12) body.facing = Math.sign(dx);
       if (activity === 'idle') { animation = 'look'; index = dy < -40 ? 0 : dy > 30 ? 2 : 1; }
     }
-    sprite.draw({ animation, time: now - since, facing: body.facing, frame: index, night, still: still(),
-      text: activity === 'read' ? `${Math.max(1, Math.ceil(((focus?.endsAt ?? 0) - Date.now()) / 60000))}M` : text });
+    sprite.draw({ animation, time: now - since, facing: body.facing, frame: index, night: night && settings.look.nightClothes, still: still(), cloud: support === 'cloud' && !pin?.edge && pin?.y !== 1,
+      text: activity === 'read' ? `${Math.max(1, Math.ceil(T.pomodoro.left(focus, Date.now()) / 60000))}M` : text });
     // Whole pixels keep the art crisp.
     const y = Math.round(body.y - lift);
     buddyEl.style.transform = `translate(${Math.round(body.x)}px,${y}px)`;
@@ -218,8 +255,8 @@
     if (want === shown) return;
     shown = want;
     host.style.setProperty('display', want ? 'block' : 'none', 'important');
-    if (want) { queueMicrotask(() => { if (shown && unseen && !planned) openCard(); }); last = clock(); send('input'); if (!host.isConnected) document.documentElement.append(host); wake(); }
-    else { endDrag(); planned = false; hideNotepad(); closeCard(); ask({ type: 'spot', x: body.x / view().width }); }
+    if (want) { queueMicrotask(() => { if (shown && unseen && !planned) openCard(); }); last = clock(); send('input'); if (!host.isConnected) document.documentElement.append(host); arrive(); wake(); }
+    else { endDrag(); planned = false; hideNotepad(); closeCard(); closePanel(); ui.clear(); gestures.cancel(); ask({ type: 'spot', x: body.x / view().width }); }
   }
   async function loadCharacter() {
     const id = settings.characterId, turn = ++loading;
@@ -227,12 +264,38 @@
     const next = await load(id).catch(() => load('thunder'));
     if (turn !== loading) return;            // a newer choice was made meanwhile
     pack = next; sprite = T.createSprite(canvas, pack); label();
-    Object.assign(canvas.style, { width: `${sprite.width * SCALE}px`, height: `${sprite.height * SCALE}px`, left: `${-sprite.width * SCALE / 2}px`, top: `${-sprite.feet * SCALE}px` });
-    refresh(); wake();
+    dress(); refresh(); wake();
+  }
+  // Size and see-through settings.
+  function dress() {
+    if (!sprite) return;
+    const s = size(), k = SCALE * s;
+    Object.assign(canvas.style, { width: `${sprite.width * k}px`, height: `${sprite.height * k}px`, left: `${-sprite.width * k / 2}px`, top: `${-sprite.feet * k}px`, opacity: settings.look.opacity });
+    Object.assign(hit.style, { left: `${-36 * s}px`, top: `${-84 * s}px`, width: `${72 * s}px`, height: `${84 * s}px` });
+    T.ROOM_ABOVE = 142 * s; ledgesStale = true;
+  }
+  // A new page, or back from another tab.
+  function arrive() {
+    if (wasShown) { if (!still()) buddyEl.firstElementChild.animate([{ transform: 'scale(.2)', filter: 'brightness(3)' }, { transform: 'scale(1.12)' }, { transform: 'none' }], { duration: 320, easing: 'ease-out' }); return; }
+    wasShown = true;
+    const page = performance.getEntriesByType('navigation')[0];
+    if (page?.responseStatus >= 400) feel('error');
+    else if (document.readyState !== 'complete') feel('loading'); else feel('curious');
+    greet();
+  }
+  async function greet() {
+    const now = new Date(), part = T.partOfDay(now);
+    if (!settings.greetings || tune.reserved || !await ask({ type: 'claim-greeting', key: `${now.toDateString()} ${part}` }) || !shown) return;
+    ui.say(T.greeting(part, pack.name));
+  }
+  function feel(what) {
+    const r = shown && moods.feel(what, clock(), tune);
+    if (!r) return;
+    send('perform', r); sound.play(r.mood); wake();
   }
   function useSettings(next) {
     const changed = settings && settings.characterId !== next.characterId;
-    settings = next; setQuiet(); refresh();
+    settings = next; tune = T.tuning(settings); send('tune', tune); setQuiet(); dress(); ui.setTheme(settings.theme); sound.configure(settings); refresh();
     if (changed) loadCharacter().catch(() => {});
   }
   async function hello(first) {
@@ -245,13 +308,14 @@
       body.x = T.clamp((data.spot ?? 0.8) * view().width, 40, Math.max(40, view().width - 40));
       body.y = view().height;
       if (data.spot === undefined) { body.y = 60; leave(); }   // first ever visit: drop in from the top
+      usePin(data.pin);
       await loadCharacter();
-    }
+    } else usePin(data.pin);
     refresh();
   }
 
   // --- Focus timer and reminders ---
-  function useFocus(next) { focus = next ?? null; send('focus', { on: !!focus }); }
+  function useFocus(next) { focus = next ?? null; send('focus', { on: T.pomodoro.reading(focus) }); }
   function useUnseen(count) { unseen = count ?? 0; if (!unseen) closeCard(); else if (shown && !planned) openCard(); }
   function cardSpot() {
     const w = view().width, f = notepadOpen() ? frame.getBoundingClientRect() : null;
@@ -285,7 +349,7 @@
   function closeCard() { card?.remove(); card = null; }
 
   // --- Notepad ---
-  const label = () => { hit.setAttribute('aria-label', `${notepadOpen() ? 'Hide' : 'Open'} ${pack.name}'s notepad`); if (frame) frame.title = `${pack.name}'s notepad`; };
+  const label = () => { hit.setAttribute('aria-label', `${pack.name}: open menu`); if (frame) frame.title = `${pack.name}'s notepad`; };
   const notepadOpen = () => !!frame && !frame.hidden;
   function placeNotepad() {
     const { width, height } = view(), w = 328, h = Math.min(440, height - 16);
@@ -318,28 +382,101 @@
     label();
     send('notepad-hide');
   }
+  // --- The panel: backpack, tools, commands and settings, in a protected frame like the notepad ---
+  function openPanel(name) {
+    if (!shown) return false;
+    if (frameBlocked) { ask({ type: 'open-window', view: name }); return true; }
+    const src = chrome.runtime.getURL(`panel/panel.html#${name}`);
+    if (panel && panelReady) { panel.src = src; panel.focus(); return true; }
+    closePanel();
+    const { width, height } = view(), mine = document.createElement('iframe');
+    panel = mine; panelReady = false;
+    Object.assign(mine, { className: 'panel', title: `${pack.name}'s things`, src });
+    Object.assign(mine.style, { width: `${Math.min(400, width - 24)}px`, height: `${Math.min(600, height - 24)}px` });
+    mine.addEventListener('load', () => setTimeout(() => {
+      if (panel !== mine || panelReady) return;
+      frameBlocked = true; closePanel(); ask({ type: 'open-window', view: name });
+    }, 900));
+    root.append(mine); mine.focus();
+    return true;
+  }
+  function closePanel() { panel?.remove(); panel = null; }
   const toggleNotepad = () => (notepadOpen() ? hideNotepad() : openNotepad());
+
+  // --- Actions ---
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return; } catch { /* no permission here, or not https */ }
+    const box = T.el('textarea', { value: text, style: 'position:fixed;opacity:0' }), was = document.activeElement;
+    root.append(box); box.select();
+    const ok = document.execCommand('copy');
+    box.remove(); was?.focus?.({ preventScroll: true });
+    if (!ok) throw new Error('This page would not let me copy.');
+  }
+  const need = (reply) => { if (!reply?.ok) throw new Error(reply?.error ?? 'Your buddy lost touch with Chrome. Reload the page.'); return reply; };
+  const nextFrame = () => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); setTimeout(done, 200); });
+  async function screenshot() {
+    if (capturing) return;
+    capturing = true; host.style.setProperty('opacity', '0', 'important');      // stay out of the picture
+    let reply;
+    try { await nextFrame(); reply = await ask({ type: 'capture' }); } finally { host.style.removeProperty('opacity'); capturing = false; }
+    need(reply);
+    if (!still()) canvas.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(6)' }, { filter: 'brightness(1)' }], { duration: 380 });
+    if (reply.preview) return openPanel(`shot/${reply.id}`);
+    ui.say('Screenshot saved to Downloads.', { buttons: [['View and edit', () => openPanel(`shot/${reply.id}`)]] });
+    feel('success');
+  }
+  const keep = async (what, done) => { const r = need(await ask({ type: 'save', ...what })); ui.say(r.again ? 'Already in the backpack. Moved to the top.' : done, { buttons: [['Open backpack', () => openPanel('backpack')]] }); feel('success'); };
+  const glide = (top) => scrollTo({ top, behavior: still() ? 'auto' : 'smooth' });
+  const ACT = {
+    menu: () => ui.openMenu('menu'), 'tools-menu': () => ui.openMenu('tools-menu'), 'pet-menu': () => ui.openMenu('pet-menu'),
+    screenshot, 'open-notes': () => toggleNotepad(),
+    'save-page': () => keep({ kind: 'page' }, 'Page saved to the backpack.'),
+    'copy-url': async () => { await copyText(location.href); ui.say('Page address copied.'); feel('success'); },
+    'toggle-timer': async () => {
+      const f = await ask({ type: 'timer', to: 'toggle' }), left = Math.ceil(T.pomodoro.left(f, Date.now()) / 60000);
+      ui.say(f?.pausedLeft ? `Paused with ${left} min left.` : `${T.PHASES[f.phase]}: ${left} min.`, { buttons: f?.pausedLeft ? [['Resume', () => run('toggle-timer')], ['Reset', () => ask({ type: 'timer', to: 'reset' })]] : [['Pause', () => run('toggle-timer')]] });
+    },
+    'scroll-top': () => glide(0), 'scroll-bottom': () => glide(document.documentElement.scrollHeight),
+    'show-pet': () => ask({ type: 'set-enabled', on: true }), 'hide-pet': () => ask({ type: 'set-enabled', on: false }), 'hide-here': () => ask({ type: 'hide-site' }),
+    'come-down': () => { if (support === 'cloud') leave(); else ui.say('Already on the loose!'); }, 'show-time': () => showTime(), pat: () => { send('pet'); patted(); },
+  };
+  for (const [id, view_] of Object.entries({ 'open-backpack': 'backpack', settings: 'settings', 'command-center': 'commands', calculator: 'calculator', 'text-tools': 'text', 'qr-code': 'qr', tabs: 'tabs', timer: 'timer', photo: 'photo', achievements: 'achievements' })) ACT[id] = () => { if (!openPanel(view_)) throw new Error('Your buddy is hidden here.'); };
+  async function run(id) {
+    try { if (!ACT[id]) throw new Error('That is not something I can do yet.'); await ACT[id](); wake(); return true; } catch (e) { ui.say(e.message, { bad: true }); feel('error'); return false; }
+  }
+  function patted() { sound.play('happy'); ask({ type: 'award', kind: 'pet' }); if (moods.touch(clock())) feel('playful'); }
+
+  const ui = T.createUI({ root, host, view, listen, run, anchor: () => ({ x: body.x, y: body.y, half: 40 * size(), tall: 90 * size() }), onMenu: (on) => { send('attend', { on }); wake(); } });
+  const gestures = T.createGestures({
+    enabled: (name) => (settings?.gestures[name] ?? 'none') !== 'none', gap: () => T.CLICK_GAP[settings.sensitivity] ?? T.CLICK_GAP.normal,
+    emit: (name) => { if (moods.touch(clock())) feel('playful'); run(settings.gestures[name]); },
+  });
 
   // --- Cursor ---
   listen(window, 'pointermove', (e) => {
     if (!e.isTrusted || !shown) return;
     const now = clock(), dt = now - pointer.t, moved = Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y);
     const near = Math.hypot(e.clientX - body.x, e.clientY - (body.y - 40)) < 110;
-    if (near && !drag && !notepadOpen() && dt > 4 && dt < 60 && moved / dt > 3.5 && now - lastStartle > 8000) { lastStartle = now; send('startle'); }
+    if (near && !drag && !notepadOpen() && dt > 4 && dt < 60 && moved / dt > ({ relaxed: 7, quick: 2.5 }[settings.sensitivity] ?? 3.5) && now - lastStartle > 8000) { lastStartle = now; send('startle'); }
     else send('input');
     pointer = { x: e.clientX, y: e.clientY, t: now };
   }, { capture: true });
   for (const type of ['keydown', 'pointerdown', 'wheel']) listen(window, type, (e) => { if (e.isTrusted && shown) send('input'); }, { capture: true });
   listen(window, 'keydown', (e) => { if (e.isTrusted) typedAt = clock(); }, { capture: true });
   listen(document.documentElement, 'pointerleave', () => { pointer = { x: -999, y: -999, t: 0 }; });
-  listen(window, 'scroll', () => { ledgesStale = true; if (shown && support !== 'floor') wake(); }, { capture: true });
-  listen(window, 'resize', () => { ledgesStale = true; if (notepadOpen()) placeNotepad(); });
+  listen(window, 'scroll', () => { ledgesStale = true; if (shown && support !== 'floor' && support !== 'cloud') wake(); scrolled(); }, { capture: true });
+  function scrolled() {
+    const now = clock(), speed = Math.abs(scrollY - scrollY0) / Math.max(1, now - scrollAt);
+    if (now - scrollAt < 200 && speed > 9) feel('scroll');
+    scrollY0 = scrollY; scrollAt = now;
+  }
+  listen(window, 'resize', () => { if (pin) wake(); ledgesStale = true; if (notepadOpen()) placeNotepad(); });
 
   listen(hit, 'pointermove', (e) => {
     if (drag) {
       const now = clock(), dt = Math.max(1, now - drag.t);
       if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) return;
-      if (!drag.moved) { drag.moved = true; if (goal?.rope) goal.rope = false; support = null; send('landed'); send('drag'); wake(); }
+      if (!drag.moved) { drag.moved = true; gestures.cancel(); ui.closeMenu(true); ui.hush(); pin = null; peeking = false; setQuiet(); if (goal?.rope) goal.rope = false; support = null; send('landed'); send('drag'); wake(); }
       drag.vx = 0.6 * drag.vx + 0.4 * (e.clientX - drag.x) / dt; drag.vy = 0.6 * drag.vy + 0.4 * (e.clientY - drag.y) / dt;
       Object.assign(drag, { x: e.clientX, y: e.clientY, t: now });
       body.x = e.clientX; body.y = Math.min(e.clientY + 60, view().height);
@@ -352,11 +489,12 @@
       stroke.dir = Math.sign(step); stroke.from = e.clientX;
     }
     stroke.turns = stroke.turns.filter((t) => now - t < 1600);
-    if (stroke.turns.length >= 3) { stroke.turns = []; if (!notepadOpen()) send('pet'); }
+    if (stroke.turns.length >= 3) { stroke.turns = []; if (!notepadOpen()) { send('pet'); patted(); } }
   });
   listen(hit, 'pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault(); e.stopPropagation(); hit.setPointerCapture(e.pointerId);
+    gestures.down(); lastTouch = e.pointerType;
     drag = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t: clock(), vx: 0, vy: 0, moved: false };
   }, { passive: false });
   function endDrag() {
@@ -366,13 +504,40 @@
     if (!moved) return false;
     send('drop');
     const fresh = clock() - t < 80;
+    const thrown = fresh && Math.hypot(vx, vy) > 0.7;
+    if (settings.putDown === 'stay' && !thrown) { goal = null; putDown(); wake(); return true; }
+    if (settings.putDown === 'stay') ask({ type: 'spot', x: body.x / view().width, pin: null });
     goal = { rope: true };        // lets leave() treat him as off the ground
     leave(fresh ? { vx: T.clamp(vx, -1.4, 1.4), vy: T.clamp(vy, -1.6, 1) } : {});
     goal = null; wake();
     return true;
   }
-  listen(hit, 'pointerup', () => { if (drag && !endDrag()) toggleNotepad(); });
-  listen(hit, 'pointercancel', endDrag);
+  listen(hit, 'pointerup', (e) => { if (drag && !endDrag()) gestures.up({ shift: e.shiftKey, alt: e.altKey }); });
+  listen(hit, 'pointercancel', () => { gestures.cancel(); endDrag(); });
+  listen(hit, 'keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); run('menu'); } }, { passive: false });
+  // Shift + right-click still gives Chrome's own menu. On touch the long press has already answered.
+  listen(hit, 'contextmenu', (e) => {
+    if (e.shiftKey || settings.gestures.right === 'none') return;
+    e.preventDefault(); e.stopPropagation(); gestures.cancel();
+    if (lastTouch !== 'touch') run(settings.gestures.right);
+  }, { passive: false });
+
+  // --- Dropping text and links into the backpack ---
+  const dropKind = (d) => (d.types.includes('text/uri-list') && settings.dropLink ? 'link' : d.types.includes('text/plain') && !d.types.includes('text/uri-list') && settings.dropText ? 'snippet' : null);
+  listen(hit, 'dragover', (e) => {
+    if (!dropKind(e.dataTransfer)) return;
+    e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy';
+    if (!ui.bubble()) ui.say('Drop it in my backpack!');
+  }, { passive: false });
+  listen(hit, 'drop', (e) => {
+    const kind = dropKind(e.dataTransfer);
+    if (!kind) return;
+    e.preventDefault(); e.stopPropagation();
+    if (kind === 'snippet') return void keep({ kind, text: e.dataTransfer.getData('text/plain') }, 'Text saved to the backpack.').catch((x) => ui.say(x.message, { bad: true }));
+    const url = e.dataTransfer.getData('text/uri-list').split('\n').find((l) => l && !l.startsWith('#')) ?? '';
+    const title = new DOMParser().parseFromString(e.dataTransfer.getData('text/html'), 'text/html').querySelector('a')?.textContent.trim() ?? '';
+    keep({ kind, url: url.trim(), title }, 'Link saved to the backpack.').catch((x) => ui.say(x.message, { bad: true }));
+  }, { passive: false });
 
   // --- Page and extension events ---
   listen(document, 'visibilitychange', () => { if (document.visibilityState === 'visible') hello(); else refresh(); });
@@ -384,9 +549,19 @@
   function onMessage(message, sender, reply) {
     if (sender.id !== chrome.runtime.id) return;
     switch (message.type) {
-      case 'active': active = message.on; useFocus(message.focus); useUnseen(message.unseen); refresh(); break;
+      case 'active': active = message.on; useFocus(message.focus); useUnseen(message.unseen); usePin(message.pin); refresh(); break;
       case 'focus': useFocus(message.focus); break;
       case 'celebrate': reply(shown); if (shown) send('celebrate'); break;
+      case 'run': if (!shown && message.action !== 'show-pet') { reply(false); break; } run(message.action).then(reply); return true;
+      case 'timer-done':
+        reply(shown); if (!shown) break;
+        if (message.worked) { send('celebrate'); sound.play('proud'); } else feel('success');
+        ui.say(`${message.title}!`, { ms: 20000, buttons: message.next ? [[`Start ${T.PHASES[message.next.phase].toLowerCase()} (${message.next.minutes} min)`, () => ask({ type: 'timer', to: 'start', ...message.next })], ['Not now', () => {}]] : [] });
+        break;
+      case 'news': reply(shown); if (shown) setTimeout(() => { if (shown) { ui.say(message.text, { ms: 4500, buttons: [['See rewards', () => openPanel('achievements')]] }); if (!message.calm) feel('milestone'); } }, 3400); break;
+      case 'panel-ready': panelReady = true; break;
+      case 'panel-close': closePanel(); break;
+      case 'say': if (shown) ui.say(message.text, { bad: message.bad }); break;
       case 'reminder':
         reply(shown); unseen = message.unseen;
         if (shown && card) closeCard();
@@ -408,11 +583,11 @@
   chrome.runtime.onMessage.addListener(onMessage);
 
   function destroy() {
-    stop.abort(); shown = false; host.remove();
+    stop.abort(); shown = false; gestures.cancel(); sound.close(); host.remove();
     if (timer > 0) cancelAnimationFrame(timer); else clearTimeout(-timer);
     try { chrome.runtime.onMessage.removeListener(onMessage); } catch { /* the old extension is gone */ }
   }
   // Lives in the extension's private world; web pages cannot reach it.
-  T.buddy = { destroy, body, send, look: () => ({ name: pack?.name, lift, doing, shown, support, goal, faded, night, card: !!card && cardReady, notepad: notepadOpen() }), ledges: () => T.scanLedges(document, view()) };
+  T.buddy = { destroy, body, send, look: () => ({ name: pack?.name, lift, doing, shown, support, goal, faded, night, card: !!card && cardReady, notepad: notepadOpen(), pin, menu: ui.menuOpen(), says: ui.bubble()?.firstChild.textContent ?? null, sheet: ui.sheet()?.dataset.id ?? null, panel: !!panel && panelReady }), run, root, usePin, ledges: () => T.scanLedges(document, view()) };
   hello(true);
 })();

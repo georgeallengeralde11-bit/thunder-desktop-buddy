@@ -4,9 +4,9 @@
   const NAMED = 'h1,h2,h3,button,[role="button"],img,video,figure,pre,table,blockquote,article,aside';
   const TEXT = /^H[1-3]$/;
   const MAX_NAMED = 250, COLUMNS = 9, ROWS = 7, MAX_PARENTS = 4;
-  const ROOM_ABOVE = 142, MIN_WIDTH = 64;
+  const MIN_ROOM = 142, MIN_WIDTH = 64;
 
-  T.ROOM_ABOVE = ROOM_ABOVE;            // enough for the banner over his head
+  T.ROOM_ABOVE = MIN_ROOM;              // enough for the banner over his head; grows with the pet's size
 
   // A heading's box is as wide as its column, so use its text instead.
   T.boxOf = (el) => {
@@ -16,7 +16,7 @@
     return range.getBoundingClientRect();
   };
   T.standable = (box, view) => box.right - box.left >= MIN_WIDTH && box.height >= 12
-    && box.top >= ROOM_ABOVE && box.top <= view.height - 30
+    && box.top >= T.ROOM_ABOVE && box.top <= view.height - 30
     && box.left < view.width - 30 && box.right > 30;
 
   function looksSolid(el) {

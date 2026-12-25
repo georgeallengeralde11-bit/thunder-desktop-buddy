@@ -1,0 +1,57 @@
+// The one list of things the companion can do. Menus, gestures, shortcuts and commands all use these ids.
+(() => {
+  const T = (globalThis.Thunder ??= {});
+  const A = (id, label, icon, about, words = '') => ({ id, label, icon, about, words });
+  T.ACTIONS = [
+    A('screenshot', 'Screenshot', 'camera', 'Capture the visible part of this page', 'take capture photo picture'),
+    A('open-notes', 'Notes', 'note', 'Open or hide the notepad', 'open notes write'),
+    A('save-page', 'Save page', 'save', 'Put this page in the backpack', 'reading list bookmark'),
+    A('copy-url', 'Copy URL', 'link', 'Copy this page\'s address', 'copy url address link'),
+    A('toggle-timer', 'Focus timer', 'clock', 'Start, pause or resume a focus session', 'start timer pomodoro'),
+    A('open-backpack', 'Backpack', 'bag', 'Everything you saved', 'open backpack library snippets'),
+    A('reading-mode', 'Reading', 'book', 'Bigger text, fewer distractions', 'reading mode comfort'),
+    A('page-outline', 'Outline', 'list', 'Jump to a heading on this page', 'page outline navigator headings'),
+    A('settings', 'Settings', 'gear', 'Looks, gestures and behaviour', 'pet settings options customize'),
+    A('command-center', 'Commands', 'command', 'Search everything your buddy can do', 'palette'),
+    A('calculator', 'Calculator', 'calc', 'Quick sums', 'math arithmetic'),
+    A('text-tools', 'Text tools', 'text', 'Count, change case and tidy text', 'word character count uppercase lowercase whitespace'),
+    A('qr-code', 'QR code', 'qr', 'Make a QR code for this page', 'share phone'),
+    A('page-info', 'Page info', 'info', 'Headings, links, images and words', 'inspector'),
+    A('inspect-element', 'Inspect', 'target', 'Point at something to see its size, font and colours', 'element css'),
+    A('tabs', 'Tabs', 'tabs', 'Switch, tidy, group and save tabs', 'switcher duplicates sessions'),
+    A('timer', 'Timer setup', 'clock', 'Focus and break lengths', 'pomodoro break'),
+    A('photo', 'Photo booth', 'photo', 'Take a picture of your buddy', 'pet photo mode'),
+    A('achievements', 'Achievements', 'star', 'Level, rewards and collection', 'experience xp collectibles'),
+    A('scroll-top', 'Scroll to top', 'up', 'Go to the start of the page', 'scroll to top'),
+    A('scroll-bottom', 'Scroll to bottom', 'down', 'Go to the end of the page', 'scroll to bottom'),
+    A('show-pet', 'Show pet', 'eye', 'Bring your buddy back', 'show pet'),
+    A('hide-pet', 'Hide pet', 'moon', 'Send your buddy home', 'hide pet home'),
+    A('hide-here', 'Hide on this site', 'close', 'Keep your buddy off this website', 'disable site'),
+    A('come-down', 'Let go', 'down', 'Drop to the ground and wander again', 'unpin fall'),
+    A('show-time', 'Show the time', 'clock', 'Wave the time banner', 'show time banner'),
+    A('pat', 'Pat', 'heart', 'Give your buddy a pat', 'pet stroke'),
+    A('menu', 'Quick menu', 'list', 'The main menu', ''),
+    A('tools-menu', 'Tools menu', 'target', 'More tools', ''),
+    A('pet-menu', 'Pet menu', 'heart', 'Settings and pet actions', ''),
+  ];
+  T.action = (id) => T.ACTIONS.find((a) => a.id === id);
+  T.MENUS = {
+    menu: ['screenshot', 'open-notes', 'save-page', 'copy-url', 'toggle-timer', 'open-backpack', 'reading-mode', 'page-outline', 'settings'],
+    'tools-menu': ['command-center', 'calculator', 'text-tools', 'qr-code', 'page-info', 'inspect-element', 'tabs', 'timer', 'photo'],
+    'pet-menu': ['settings', 'pat', 'show-time', 'come-down', 'photo', 'achievements', 'command-center', 'hide-here', 'hide-pet'],
+  };
+  // Best matches first: the start of a name beats the middle, and a name beats a keyword.
+  T.findActions = (query) => {
+    const q = query.trim().toLowerCase();
+    const list = T.ACTIONS.filter((a) => !a.id.endsWith('menu'));
+    if (!q) return list;
+    const score = (a) => {
+      const name = a.label.toLowerCase(), all = `${name} ${a.id.replace(/-/g, ' ')} ${a.words}`;
+      if (name === q || a.id.replace(/-/g, ' ') === q) return 4;
+      if (name.startsWith(q)) return 3;
+      if (all.includes(q)) return 2;
+      return q.split(/\s+/).every((w) => all.includes(w)) ? 1 : 0;
+    };
+    return list.map((a) => [score(a), a]).filter(([s]) => s).sort((x, y) => y[0] - x[0]).map(([, a]) => a);
+  };
+})();

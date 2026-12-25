@@ -22,6 +22,7 @@
     let last = now;
     let lastInput = now;
     let dragging = false, airborne = false, quiet = false, morning = false, focus = false, sleeping = false;
+    let tune = { rest: 1, sleepAfter: TIME.idleBeforeSleep, weights: {} }, attending = false, show = null;
     let reaction = null;              // { name, left }
     let banner = null;                // { text, left }
     let computeLeft = 0, deliverLeft = 0, celebrateLeft = 0;
@@ -29,7 +30,7 @@
     let action = null;                // { name, until }
     let nextAction = now + between(TIME.restMin, TIME.restMax);
 
-    const rest = (t) => { action = null; nextAction = t + between(TIME.restMin, TIME.restMax); };
+    const rest = (t) => { action = null; nextAction = t + between(TIME.restMin, TIME.restMax) * tune.rest; };
     const react = (name) => { reaction = { name, left: TIME[name] }; };
     const input = (t) => {
       lastInput = t;
@@ -40,7 +41,7 @@
       action = { name, until: t + between(spec[2], spec[3]) };
     }
     function pick() {
-      const options = RANDOM.filter(([n]) => !(quiet && MOVING.has(n)) && (morning || n !== 'coffee'));
+      const options = RANDOM.filter(([n]) => !(quiet && MOVING.has(n)) && (morning || n !== 'coffee')).map(([n, w]) => [n, w * (tune.weights[n] ?? 1)]);
       let roll = random() * options.reduce((sum, o) => sum + o[1], 0);
       return (options.find((o) => (roll -= o[1]) < 0) ?? options.at(-1))[0];
     }
@@ -67,6 +68,12 @@
           if (notepad) { notepad = null; computeLeft = TIME.compute; }
           break;
         case 'banner': banner = { text: data.text, left: TIME.banner }; break;
+        // A mood. Forced ones answer something the person did; the rest wait their turn or are dropped.
+        case 'perform':
+          if (data.forced) { input(t); reaction = { name: data.act, left: data.ms }; } else show = { name: data.act, left: data.ms };
+          break;
+        case 'attend': input(t); attending = data.on; break;
+        case 'tune': tune = { ...tune, ...data }; if (!action) rest(t); break;
         case 'reminder': deliverLeft = TIME.deliver; break;
         case 'celebrate': celebrateLeft = TIME.celebrate; break;
         case 'focus':
@@ -100,11 +107,14 @@
         if (typedAt - burstAt >= TIME.burstForIdea) { notepad.ideaUntil = t + TIME.idea; notepad.burstAt = typedAt; }
         return t < notepad.ideaUntil ? 'idea' : 'notepad';
       }
+      const wish = show; show = null;            // forgotten unless reached below
+      if (attending) return 'sit';
       if (computeLeft > 0) { computeLeft -= dt; return 'compute'; }
       if (focus) return 'read';
       if (sleeping) return 'sleep';
-      if (t - lastInput >= TIME.idleBeforeSleep + TIME.yawn) { sleeping = true; return 'sleep'; }
-      if (t - lastInput >= TIME.idleBeforeSleep) return 'yawn';
+      if (wish && (wish.left -= dt) > 0) { show = wish; return wish.name; }
+      if (t - lastInput >= tune.sleepAfter + TIME.yawn) { sleeping = true; return 'sleep'; }
+      if (t - lastInput >= tune.sleepAfter) return 'yawn';
       if (action && t >= action.until) rest(t);
       if (!action && t >= nextAction) begin(pick(), t);
       return action?.name ?? 'idle';

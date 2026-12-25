@@ -26,5 +26,6 @@ button:disabled { opacity: .5; cursor: default; }
 [hidden] { display: none !important; }
 label { display: flex; gap: 8px; align-items: center; padding: 6px 0; overflow-wrap: anywhere; }
 input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: #4b57d6; }
+#more { width: 100%; margin: 6px 0 0; background: #fff; }
 a { display: inline-block; margin-top: 6px; color: #34409f; }
 :focus-visible { outline: 3px solid #4b57d6; outline-offset: 1px; }

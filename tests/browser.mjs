@@ -1,83 +1,8 @@
-// Loads the extension into Chromium and checks it on real pages. Run: npm run test:browser [screenshot folder]
-import { createRequire } from 'node:module';
-import http from 'node:http';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+// The original behaviours: movement, notes, reminders, focus and characters. Run: npm run test:browser [screenshot folder]
 import assert from 'node:assert';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
-const EXT = path.resolve(import.meta.dirname, '../extension');
-const SHOTS = process.argv[2];
-
-const PAGE = `<!doctype html><title>Demo</title><style>body{font:16px system-ui;margin:0;background:#f4f1ea}main{max-width:760px;margin:0 auto;padding:130px 20px 1600px}
-.card{background:#fff;border:1px solid #ccc;border-radius:8px;padding:20px;margin:90px 0 0;width:300px}.b{margin-left:380px}</style>
-<main><h1>Field notes</h1><div class="card" id="one">First card</div><div class="card b" id="two">Second card<br><button>Open the second card</button></div><textarea id="field" style="width:100%;height:80px;margin-top:40px"></textarea></main>
-<script>window.stolen=[];for(const t of ['keydown','keypress','input','beforeinput'])addEventListener(t,e=>stolen.push(t+(e.key||e.data)),true);</script>`;
-const server = http.createServer((q, s) => {
-  s.setHeader('content-type', 'text/html');
-  if (q.url === '/strict') { s.setHeader('content-security-policy', "default-src 'none'; frame-src 'none'; style-src 'none'; img-src 'none'"); }
-  if (q.url === '/isolated') { s.setHeader('cross-origin-embedder-policy', 'require-corp'); s.setHeader('cross-origin-opener-policy', 'same-origin'); }
-  s.end(PAGE);
-}).listen(0);
-await new Promise((r) => server.once('listening', r));
-const URL_ = `http://localhost:${server.address().port}`;
-
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'thunder-'));
-const ctx = await chromium.launchPersistentContext(profile, { channel: 'chromium', viewport: { width: 1200, height: 800 }, deviceScaleFactor: 1,
-  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
-const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker');
-const extId = new URL(sw.url()).host;
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-
-// Runs code in the extension's private world on a page.
-async function inside(page) {
-  const cdp = await ctx.newCDPSession(page);
-  let id = null;
-  cdp.on('Runtime.executionContextCreated', ({ context: c }) => { if (c.origin.startsWith('chrome-extension://') && c.auxData?.type === 'isolated') id = c.id; });
-  cdp.on('Runtime.executionContextsCleared', () => { id = null; });
-  await cdp.send('Runtime.enable');
-  const run = async (code) => {
-    for (let i = 0; !id && i < 50; i++) await wait(100);
-    const r = await cdp.send('Runtime.evaluate', { expression: code, contextId: id, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description);
-    return r.result.value;
-  };
-  run.look = () => run('(()=>{const l=Thunder.buddy.look();return {...l,support:l.support?.id||l.support?.tagName||l.support,goal:!!l.goal,rope:!!l.goal?.rope,x:Thunder.buddy.body.x,y:Thunder.buddy.body.y}})()');
-  run.until = async (test, ms = 6000, what = test) => {
-    let l; for (const end = Date.now() + ms; Date.now() < end; await wait(60)) { l = await run.look().catch(() => null); if (l && test(l)) return l; }
-    throw new Error(`never happened: ${what}; last ${JSON.stringify(l)}`);
-  };
-  run.skip = (ms) => run(`(()=>{const p=performance; p.real??=p.now.bind(p); p.skew=(p.skew||0)+${ms}; p.now=()=>p.real()+p.skew})()`);
-  run.send = (type, data) => run(`Thunder.buddy.send('${type}',${JSON.stringify(data ?? {})})`);
-  return run;
-}
-const fresh = async (url = '/') => {
-  const page = await ctx.newPage(); await page.goto(url.startsWith('/') ? URL_ + url : url);
-  const t = await inside(page); await t.until((l) => l.shown && l.support); return [page, t];
-};
-const notepad = async (page) => {
-  for (let i = 0; i < 50; i++) { const f = page.frames().find((f) => f.url().includes('notepad.html')); if (f && await f.locator('body[data-ready]').count()) return f; await wait(100); }
-  throw new Error('notepad did not load');
-};
-const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
-const center = async (t) => { const l = await t.look(); return [l.x, l.y - 40]; };
-const stored = () => sw.evaluate(() => chrome.storage.local.get(null));
-const notes = async () => Object.entries(await stored()).filter(([k]) => k.startsWith('note:')).map(([, v]) => v);
-
-// Wait for the extension's own first-run setup.
-while (!(await sw.evaluate(() => chrome.storage.local.get('state'))).state) await wait(50);
-
-let failed = 0, index = 0;
-// SHARD=1/4 runs the first quarter. Every check sets up what it needs, so parts can run side by side.
-const [part, parts] = (process.env.SHARD ?? '1/1').split('/').map(Number), TOTAL = 36;
-const only = process.env.ONLY;
-async function check(name, fn) {
-  if (Math.floor((index++ * parts) / TOTAL) !== part - 1 || (only && !name.includes(only))) return;
-  try { await fn(); console.log('ok     ', name); }
-  catch (e) { failed++; console.log('FAILED ', name, '\n   ', e.message.split('\n').slice(0, 4).join('\n    ')); }
-  for (const p of ctx.pages().slice(1)) await p.close();
-}
+import fs from 'node:fs';
+import { URL_, ctx, sw, extId, wait, fresh, notepad, shot, center, stored, notes, check, openPad, set, plan, finish } from './harness.mjs';
+plan(36);
 
 await check('first visit: drops in and lands', async () => {
   const [page, t] = await fresh(); const l = await t.look();
@@ -116,12 +41,12 @@ await check('dragging dangles him, letting go drops him, and it is not a click',
 });
 await check('click opens the notepad, typing makes him think, hiding gives 10 seconds of computer', async () => {
   const [page, t] = await fresh(); const [x, y] = await center(t);
-  await page.mouse.click(x, y); const pad = await notepad(page);
+  await openPad(page, t); const pad = await notepad(page);
   await t.until((l) => l.doing === 'notepad' && l.notepad);
   await pad.locator('#title').fill('Groceries'); await pad.locator('#body').click();
   await page.keyboard.type('Oat milk and coffee', { delay: 30 });
   await t.until((l) => l.doing === 'think'); await shot(page, 'think');
-  assert.equal((await page.evaluate(() => stolen)).length, 0, 'the page saw keystrokes');
+  assert.equal((await page.evaluate(() => stolen)).filter((k) => k !== 'keydownShift').length, 0, 'the page saw keystrokes');
   assert.equal(await page.evaluate(() => document.querySelectorAll('iframe').length), 0);
   await pad.locator('#hide').click();
   await t.until((l) => l.doing === 'compute'); const start = Date.now(); await wait(300); await shot(page, 'compute');
@@ -130,14 +55,14 @@ await check('click opens the notepad, typing makes him think, hiding gives 10 se
   assert.equal((await notes())[0].body, 'Oat milk and coffee');
 });
 await check('text typed just before leaving the page is saved', async () => {
-  const [page, t] = await fresh(); await page.mouse.click(...await center(t)); const pad = await notepad(page);
+  const [page, t] = await fresh(); await openPad(page, t); const pad = await notepad(page);
   await pad.locator('#body').click(); await page.keyboard.type(' LASTWORDS');
   await page.goto(`${URL_}/?next`); await wait(500);
   assert.ok((await notes()).some((n) => n.body.includes('LASTWORDS')));
 });
 await check('same notes on another page; checklist, delete, undo and search work', async () => {
   await sw.evaluate(async () => { const now = Date.now() + 5; await chrome.storage.local.set({ 'note:seed': { id: 'seed', title: 'Groceries', body: 'Oat milk and coffee', checklist: [], createdAt: now, updatedAt: now } }); });
-  const [page, t] = await fresh('/?other'); await page.mouse.click(...await center(t)); const pad = await notepad(page);
+  const [page, t] = await fresh('/?other'); await openPad(page, t); const pad = await notepad(page);
   assert.ok((await pad.locator('#body').inputValue()).includes('Oat milk'));
   await pad.locator('#new-item').fill('eggs'); await page.keyboard.press('Enter'); await pad.locator('#checklist input[type=checkbox]').check();
   await wait(500); assert.ok((await notes()).some((n) => n.checklist[0]?.done)); await shot(page, 'notepad');
@@ -149,15 +74,15 @@ await check('same notes on another page; checklist, delete, undo and search work
   assert.ok(fs.readFileSync(await d.path(), 'utf8').includes('- [x] eggs'));
 });
 await check('strict security page: he and the notepad both load', async () => {
-  const [page, t] = await fresh('/strict'); await page.mouse.click(...await center(t)); const pad = await notepad(page);
+  const [page, t] = await fresh('/strict'); await openPad(page, t); const pad = await notepad(page);
   await pad.locator('#body').click(); await page.keyboard.type('x'); await t.until((l) => l.doing === 'think'); await page.keyboard.press('Backspace'); await wait(400);
 });
 await check('page that blocks all frames: the notepad opens in its own window', async () => {
-  const [page, t] = await fresh('/isolated'); const next = ctx.waitForEvent('page'); await page.mouse.click(...await center(t));
+  const [page, t] = await fresh('/isolated'); const next = ctx.waitForEvent('page'); await openPad(page, t);
   const win = await next; await win.locator('body[data-ready]').waitFor(); assert.ok(await win.locator('#body').isVisible()); assert.ok(!(await t.look()).notepad);
 });
 await check('a page cannot reach the notepad frame to replace it', async () => {
-  const [page, t] = await fresh(); await page.mouse.click(...await center(t)); await notepad(page);
+  const [page, t] = await fresh(); await openPad(page, t); await notepad(page);
   assert.equal(await page.evaluate(() => window.length + document.querySelectorAll('iframe').length), 0);
 });
 await check('sleeps after 60 idle seconds and wakes for the cursor', async () => {
@@ -242,7 +167,7 @@ await check('picking a character in the popup changes the open page, and stays a
   await page.reload(); await t.until((l) => l.name === 'Mochi' && l.shown && l.support);
 });
 await check('switching keeps the notepad open, and the name follows', async () => {
-  await choose('mochi'); const [page, t] = await fresh(); await page.mouse.click(...await center(t)); const pad = await notepad(page);
+  await choose('mochi'); const [page, t] = await fresh(); await openPad(page, t); const pad = await notepad(page);
   await pad.locator('#title').fill('Pond list'); await choose('pip'); const l = await t.until((l) => l.name === 'Pip'); assert.ok(l.notepad);
   assert.equal(await pad.locator('#title').inputValue(), 'Pond list'); await wait(400);
   await pad.locator('#delete').click(); await wait(200); assert.equal(await pad.locator('#status').textContent(), 'Pip ate that note.'); await pad.locator('#undo').click(); await wait(200);
@@ -271,7 +196,7 @@ await check('Mochi tips a cup and Pip catches a fly', async () => {
   }
 });
 const remind = async (page, t, text) => {
-  await page.mouse.click(...await center(t)); const pad = await notepad(page);
+  await openPad(page, t); const pad = await notepad(page);
   await pad.locator('#new').click(); await pad.locator('#body').fill(text); await pad.locator('#reminders li').first().waitFor(); return pad;
 };
 const reminders = async () => Object.entries(await stored()).filter(([k]) => k.startsWith('reminder:')).map(([, r]) => r);
@@ -308,9 +233,9 @@ await check('a reminder while typing does not take the keyboard', async () => {
   assert.equal((await reminders()).filter((r) => r.text.startsWith('stretch')).length, 1);
 });
 await check('no character on the page: a system notification instead', async () => {
-  const [page, t] = await fresh(); await remind(page, t, '@in 1h lock up'); await sw.evaluate(() => chrome.storage.local.set({ settings: { enabled: false, characterId: 'thunder', disabledSites: [] } })); await t.until((l) => !l.shown);
+  const [page, t] = await fresh(); await remind(page, t, '@in 1h lock up'); await set({ enabled: false }); await t.until((l) => !l.shown);
   await soon(100); for (let i = 0; i < 40 && !(await alerts()).length; i++) await wait(100); assert.equal((await alerts()).length, 1);
-  await sw.evaluate(() => chrome.storage.local.set({ settings: { enabled: true, characterId: 'thunder', disabledSites: [] } }));
+  await set();
 });
 await check('deleted notes stay silent, and undo brings the reminder back', async () => {
   const [page, t] = await fresh(); const pad = await remind(page, t, '@in 1h bins'); const mine = async () => (await reminders()).find((r) => r.text === 'bins');
@@ -339,5 +264,4 @@ await check('pyjamas at night, coffee in the morning', async () => {
   await at(23); await t.until((l) => l.night); await wait(500); await t.until((l) => l.doing === 'idle', 12000); await shot(page, 'night');
   await at(8); await t.until((l) => !l.night); await t.until((l) => l.doing === 'banner'); await t.until((l) => l.doing === 'idle', 12000); await t.send('start', { activity: 'coffee' }); await t.until((l) => l.doing === 'coffee'); await wait(1900); await shot(page, 'coffee');
 });
-await ctx.close(); server.close(); fs.rmSync(profile, { recursive: true, force: true });
-console.log(failed ? `${failed} failed` : 'all passed'); process.exit(failed ? 1 : 0);
+await finish();

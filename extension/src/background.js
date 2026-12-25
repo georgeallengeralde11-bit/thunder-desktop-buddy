@@ -1,12 +1,11 @@
-importScripts('clock.js', 'reminders.js');
-const DEFAULTS = { characterId: 'thunder', enabled: true, quiet: false, bannerOn: true, disabledSites: [] };
+importScripts('defaults.js', 'clock.js', 'reminders.js', 'notes-store.js', 'backpack-store.js', 'shots.js', 'pomodoro.js', 'progress.js');
 const NORMAL = { windowTypes: ['normal'] };
 const local = chrome.storage.local;
 
 // Only extension pages may read storage, so note text never reaches a web page's process.
 const locked = local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 
-const getSettings = async () => ({ ...DEFAULTS, ...(await local.get('settings')).settings });
+const getSettings = async () => Thunder.mergeSettings((await local.get('settings')).settings);
 const getState = async () => (await local.get('state')).state ?? {};
 
 // Changes to state run one at a time, so two tabs cannot both claim the same hour.
@@ -72,10 +71,17 @@ function checkFocus() {
   return inTurn(async () => {
     const focus = await getFocus();
     if (!focus) return;
+    if (focus.pausedLeft) return chrome.alarms.clear('focus');
     if (focus.endsAt > Date.now()) return chrome.alarms.create('focus', { when: focus.endsAt });
-    await local.remove('focus'); await tellFocus(null);
-    if (Date.now() - focus.endsAt > LATE) return;    // finished while Chrome was closed
-    if (!await showOnPage({ type: 'celebrate' })) notify('focus', 'Focus time is done', `You focused for ${focus.minutes} minutes.`);
+    const worked = Thunder.pomodoro.reading(focus), { timer } = await getSettings(), next = Thunder.pomodoro.next(focus, timer);
+    const late = Date.now() - focus.endsAt > LATE;   // finished while Chrome was closed
+    const follow = timer.auto && !late ? Thunder.pomodoro.start(timer, Date.now(), next) : null;
+    if (follow) { await local.set({ focus: follow }); await chrome.alarms.create('focus', { when: follow.endsAt }); } else await local.remove('focus');
+    await tellFocus(follow);
+    if (late) return;
+    const title = worked ? 'Focus time is done' : 'Break is over';
+    if (!await showOnPage({ type: 'timer-done', title, worked, next: follow ? null : { ...next, minutes: timer[next.phase] } })) notify('focus', title, worked ? `You focused for ${focus.minutes} minutes.` : 'Ready for the next one?');
+    if (worked) award('focus');
   });
 }
 chrome.alarms.onAlarm.addListener(({ name }) => (name === 'focus' ? checkFocus() : schedule()));
@@ -95,11 +101,19 @@ async function isActive(tab) {
   return now.active && now.windowId === win.id;
 }
 const tell = (tabId, message) => chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(() => null);
+const backpack = Thunder.createBackpack(local);
+const PRIVATE = new Set(['shot', 'shot-save', 'shot-remove']);
+const changeSettings = (change) => inTurn(async () => { await local.set({ settings: { ...await getSettings(), ...change } }); });
+const award = (kind) => inTurn(async () => {
+  const { progress, news } = Thunder.award((await local.get('progress')).progress, kind);
+  await local.set({ progress });
+  if (news.length) showOnPage({ type: 'news', text: news[0], calm: kind === 'focus' });
+});
 async function tellActive() {
   const win = await chrome.windows.getLastFocused(NORMAL).catch(() => null);
   const tabs = await chrome.tabs.query({});
-  const [focus, { unseen }] = await Promise.all([getFocus(), readReminders()]);
-  for (const tab of tabs) if (tab.active) tell(tab.id, { type: 'active', on: tab.windowId === win?.id, focus, unseen });
+  const [focus, { unseen }, { pin = null }] = await Promise.all([getFocus(), readReminders(), getState()]);
+  for (const tab of tabs) if (tab.active) tell(tab.id, { type: 'active', on: tab.windowId === win?.id, focus, unseen, pin });
   // The tab just left normally notices by itself; tell it anyway so there are never two.
   const left = tabs.filter((t) => !t.active && t.windowId === win?.id).sort((a, b) => b.lastAccessed - a.lastAccessed)[0];
   if (left) tell(left.id, { type: 'active', on: false });
@@ -109,10 +123,61 @@ const handlers = {
   async hello(_, sender) {
     await locked;
     const [active, settings, state, focus, { unseen }] = await Promise.all([isActive(sender.tab), getSettings(), getState(), getFocus(), readReminders()]);
-    return { active, settings, spot: state.lastSpot, focus, unseen };
+    return { active, settings, spot: state.lastSpot, pin: state.pin ?? null, focus, unseen };
   },
   'claim-hour': ({ key }) => changeState((s) => s.lastAnnouncedHour !== key && !!(s.lastAnnouncedHour = key)),
-  'open-window': () => chrome.windows.create({ url: 'notepad/notepad.html', type: 'popup', width: 380, height: 560 }).then(() => true),
+  'claim-greeting': ({ key }) => changeState((s) => s.lastGreeting !== key && !!(s.lastGreeting = key)),
+  // Where a page forbids our frames, or there is no page, the same screens open in a small window.
+  'open-window': ({ view } = {}) => chrome.windows.create({ url: /^[a-z-]+(\/[\w-]+)?$/.test(view ?? '') ? `panel/panel.html#${view}` : 'notepad/notepad.html', type: 'popup', width: 430, height: 620 }).then(() => true),
+  'set-enabled': ({ on }) => changeSettings({ enabled: on }),
+  'hide-site': (_, sender) => inTurn(async () => {
+    const settings = await getSettings(), site = new URL(sender.tab.url).hostname;
+    await local.set({ settings: { ...settings, disabledSites: [...new Set([...settings.disabledSites, site])] } });
+  }),
+  award: ({ kind }) => award(kind),
+  timer: async ({ to, phase, round }) => {
+    await inTurn(async () => {
+      const { timer } = await getSettings(), now = Date.now(), P = Thunder.pomodoro;
+      let focus = await getFocus();
+      if (to === 'toggle') to = !focus ? 'start' : focus.pausedLeft ? 'resume' : 'pause';
+      if (to === 'start') focus = P.start(timer, now, { phase, round });
+      else if (to === 'skip' && focus) focus = P.start(timer, now, P.next(focus, timer));
+      else if (to === 'reset') focus = null;
+      else if (focus && (to === 'pause' || to === 'resume')) focus = P[to](focus, now);
+      if (focus) await local.set({ focus }); else await local.remove('focus');
+      if (!focus || focus.pausedLeft) await chrome.alarms.clear('focus'); else await chrome.alarms.create('focus', { when: focus.endsAt });
+      await tellFocus(focus);
+    });
+    return getFocus();
+  },
+  capture: async (_, sender) => {
+    const tab = await chrome.tabs.get(sender.tab.id);
+    if (!tab.active) throw new Error('This tab is no longer in front.');
+    const url = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+    const blob = await Thunder.fromDataUrl(url), name = Thunder.shotName(new Date()), { shotPreview } = await getSettings();
+    const { item } = await backpack.add({ kind: 'shot', title: tab.title || name, url: tab.url, name, thumb: await Thunder.thumbnail(blob) });
+    await Thunder.shots.put(item.id, blob);
+    if (!shotPreview) await chrome.downloads.download({ url, filename: name, saveAs: false });
+    award('screenshot');
+    return { ok: true, id: item.id, preview: shotPreview };
+  },
+  shot: async ({ id }) => {
+    const [blob, item] = await Promise.all([Thunder.shots.get(id), local.get(`item:${id}`)]);
+    return blob && item[`item:${id}`] ? { ok: true, data: await Thunder.toDataUrl(blob), item: item[`item:${id}`] } : { ok: false };
+  },
+  'shot-save': async ({ id, data }) => {
+    const blob = await Thunder.fromDataUrl(data);
+    await Thunder.shots.put(id, blob); await backpack.update(id, { thumb: await Thunder.thumbnail(blob) });
+    return { ok: true };
+  },
+  'shot-remove': async ({ id }) => { await backpack.remove(id); await Thunder.shots.remove(id); return { ok: true }; },
+  // Things dragged or selected by the person. The page's own address comes from Chrome, not the page.
+  save: async ({ kind, text, url, title }, sender) => {
+    const from = { url: sender.tab.url, title: sender.tab.title };
+    const saved = await backpack.add(kind === 'page' ? { kind, ...from } : kind === 'link' ? { kind, url, title: title || url, text: '' } : { kind: 'snippet', text, ...from });
+    if (!saved.again) award('save');
+    return { ok: true, again: saved.again };
+  },
   'focus-start': ({ minutes }) => inTurn(async () => {
     const focus = { minutes, endsAt: Date.now() + minutes * 60000 };
     await local.set({ focus }); await tellFocus(focus);
@@ -126,11 +191,14 @@ const handlers = {
   }).then(schedule),
   // The page could not show the card, so say it another way.
   'card-blocked': async () => notifyReminders((await readReminders()).reminders.filter((r) => r.deliveredAt && !r.seenAt)),
-  spot: ({ x }) => changeState((s) => { s.lastSpot = x; }),
+  spot: ({ x, pin }) => changeState((s) => { s.lastSpot = x; if (pin !== undefined) s.pin = pin; }),
 };
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (!Object.hasOwn(handlers, message?.type)) return;
-  handlers[message.type](message, sender).then(reply, () => reply(null));
+  // Pages run our script too, so anything that returns saved things answers only our own screens.
+  const own = sender.origin === location.origin || sender.url?.startsWith(chrome.runtime.getURL(''));
+  if (PRIVATE.has(message.type) && !own) return;
+  Promise.resolve().then(() => handlers[message.type](message, sender)).then(reply, (e) => reply({ ok: false, error: e?.message ?? 'Something went wrong.' }));
   return true;
 });
 
@@ -144,10 +212,13 @@ local.onChanged.addListener(async (changes) => {
 });
 
 chrome.commands.onCommand.addListener(async (command) => {
-  if (command !== 'toggle-notepad') return;
+  if (command === 'toggle-pet') return changeSettings({ enabled: !(await getSettings()).enabled });
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  const done = tab && await tell(tab.id, { type: 'toggle-notepad' });
-  if (!done) chrome.tabs.create({ url: 'notepad/notepad.html' });
+  const done = tab && await tell(tab.id, command === 'toggle-notepad' ? { type: 'toggle-notepad' } : { type: 'run', action: command });
+  if (done) return;
+  if (command === 'toggle-notepad') chrome.tabs.create({ url: 'notepad/notepad.html' });
+  else if (command === 'command-center') handlers['open-window']({ view: 'commands' });
+  else notify('blocked', 'No screenshot taken', 'Your buddy is not on this page. Chrome keeps extensions off some pages, and you may have hidden it.');
 });
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {

@@ -2,26 +2,96 @@
   "manifest_version": 3,
   "name": "Thunder, your desktop buddy",
   "short_name": "Thunder",
-  "version": "0.3.1",
-  "description": "A pixel art puppy, cat or frog who walks, climbs and naps on the pages you visit, and keeps your notes.",
+  "version": "0.4.0",
+  "description": "A pixel art puppy, cat or frog who lives on the pages you visit, keeps your notes and helps with everyday browsing.",
   "minimum_chrome_version": "121",
   "incognito": "not_allowed",
-  "permissions": ["storage", "scripting", "alarms", "notifications"],
-  "host_permissions": ["<all_urls>"],
-  "background": { "service_worker": "src/background.js" },
-  "action": { "default_popup": "popup/popup.html", "default_title": "Thunder" },
-  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
-  "commands": {
-    "toggle-notepad": { "suggested_key": { "default": "Alt+Shift+N" }, "description": "Open or hide the notepad" }
+  "permissions": [
+    "storage",
+    "scripting",
+    "alarms",
+    "notifications",
+    "downloads",
+    "favicon"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
   },
-  "content_scripts": [{
-    "matches": ["<all_urls>"],
-    "js": ["src/clock.js", "src/brain.js", "src/body.js", "src/ledges.js", "src/sprites.js", "src/content.js"],
-    "run_at": "document_idle"
-  }],
-  "web_accessible_resources": [{
-    "resources": ["notepad/*", "src/notes-store.js", "characters/*"],
-    "matches": ["<all_urls>"],
-    "use_dynamic_url": true
-  }]
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "Thunder"
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "commands": {
+    "toggle-notepad": {
+      "suggested_key": {
+        "default": "Alt+Shift+J"
+      },
+      "description": "Open or hide the notepad"
+    },
+    "toggle-pet": {
+      "suggested_key": {
+        "default": "Alt+Shift+H"
+      },
+      "description": "Show or hide your buddy"
+    },
+    "command-center": {
+      "suggested_key": {
+        "default": "Alt+Shift+K"
+      },
+      "description": "Open the command center"
+    },
+    "screenshot": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Take a screenshot"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "src/defaults.js",
+        "src/clock.js",
+        "src/brain.js",
+        "src/body.js",
+        "src/ledges.js",
+        "src/sprites.js",
+        "src/actions.js",
+        "src/gestures.js",
+        "src/moods.js",
+        "src/sounds.js",
+        "src/pomodoro.js",
+        "src/icons.js",
+        "src/ui.js",
+        "src/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "notepad/*",
+        "panel/*",
+        "src/*",
+        "characters/*"
+      ],
+      "matches": [
+        "<all_urls>"
+      ],
+      "use_dynamic_url": true
+    }
+  ]
 }

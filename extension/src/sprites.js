@@ -111,11 +111,15 @@
     };
 
     // still: hold one frame, for people who ask for reduced motion.
-    return { width: W, height: H + BELOW, feet: H, draw({ animation, time, facing, frame, text, still, night }) {
+    return { width: W, height: H + BELOW, feet: H, draw({ animation, time, facing, frame, text, still, night, cloud: resting }) {
       const { frames, ms, once } = pack.animations[animation];
       const f = frames[frame ?? (still ? 0 : once ? Math.min(Math.floor(time / ms), frames.length - 1) : Math.floor(time / ms) % frames.length)];
       g.clearRect(0, 0, W, H + BELOW);
       const t = still ? 600 : time;
+      if (resting) for (const [c, o] of [[LINE, 1], ['#ffffff', 0]]) {
+        const y = H - 3 + Math.round(Math.sin(t / 700));
+        for (const [x, dy, w, h] of [[18, 1, 48, 6], [22, -2, 11, 5], [51, -2, 10, 5], [24, 5, 14, 5], [42, 5, 18, 5]]) dot(x - o, y + dy - o, w + 2 * o, h + 2 * o, c);
+      }
       if (animation === 'banner') effects.banner(t, text);
       g.save();
       if (facing < 0) { g.translate(W, 0); g.scale(-1, 1); }
