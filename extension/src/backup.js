@@ -2,7 +2,7 @@
 // A backup may have been edited or damaged, so only fields known here are kept, and each is checked.
 (() => {
   const T = (globalThis.Thunder ??= {});
-  const LISTS = ['collections', 'sessions'], ONE_BY_ONE = /^(note|item|reminder|task):/;
+  const LISTS = ['collections', 'sessions'], ONE_BY_ONE = /^(note|item|reminder|task|person):/;
   const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
   const time = (v, now) => (Number.isFinite(v) && v > 0 ? Math.min(v, now) : now);
@@ -51,7 +51,11 @@
         ...(i.kind === 'shot' ? { name: text(i.name, 120).replace(/[\\/:*?"<>|]/g, '-') || 'Screenshot.png', thumb: /^data:image\/(png|jpeg);base64,[\w+/=]+$/.test(i.thumb ?? '') ? i.thumb : '' } : {}) };
     },
     // A task that ran out while the backup lay there comes back as a gravestone, without a fuss.
-    task: (t, key, now) => (id(t.noteId) && [t.due, t.from].every(Number.isFinite) && t.due > t.from ? { id: key, noteId: t.noteId, text: text(t.text, 300), who: /^[a-z]{1,30}$/.test(t.who) ? t.who : 'thunder', born: time(t.born, now), from: Math.min(t.from, now), age: t.age >= 0 && t.age <= 1 ? t.age : 0, due: t.due, ...(t.warnedAt || t.due <= now ? { warnedAt: now } : {}), ...(t.due <= now ? { toldAt: now } : {}), ...(t.doneAt ? { doneAt: time(t.doneAt, now) } : {}), ...(t.counted ? { counted: true } : {}) } : null),
+    task: (t, key, now) => (id(t.noteId) && [t.due, t.from].every(Number.isFinite) && t.due > t.from ? { id: key, noteId: t.noteId, text: text(t.text, 300), who: /^[a-z]{1,30}$/.test(t.who) ? t.who : 'thunder', born: time(t.born, now), from: Math.min(t.from, now), age: t.age >= 0 && t.age <= 1 ? t.age : 0, due: t.due, ...(t.warnedAt || t.due <= now ? { warnedAt: now } : {}), ...(t.due <= now ? { toldAt: now } : {}), ...(t.doneAt ? { doneAt: time(t.doneAt, now) } : {}), ...(t.counted ? { counted: true } : {}), ...(id(t.person) ? { person: t.person } : {}), ...(t.followedAt ? { followedAt: time(t.followedAt, now) } : {}) } : null),
+    person: (p, key, now) => {
+      const clean = T.cleanPerson(p, { id: key, since: time(p.since, now), updatedAt: time(p.updatedAt, now), ...(p.nudgedAt ? { nudgedAt: time(p.nudgedAt, now) } : {}), ...(id(p.noteId) ? { noteId: p.noteId } : {}) });
+      return clean.name ? { ...clean, meets: (Array.isArray(p.meets) ? p.meets : []).filter((m) => plain(m) && id(m.id) && Number.isFinite(m.at)).slice(0, T.MEETS).map((m) => ({ id: m.id, at: time(m.at, now), text: text(m.text, 5000) })) } : null;
+    },
     // Reminders that went by while the backup lay there stay quiet.
     reminder: (r, key, now) => (id(r.noteId) && Number.isFinite(r.dueAt) && typeof r.token === 'string' ? { id: key, noteId: r.noteId, token: text(r.token, 40), text: text(r.text, 2000), dueAt: r.dueAt, ...(r.deliveredAt || r.dueAt <= now ? { deliveredAt: now, seenAt: now } : {}) } : null),
   };
@@ -61,12 +65,12 @@
     let file; try { file = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { /* said below */ }
     if (file?.app !== 'thunder-desktop-buddy' || !plain(file.data)) throw new Error('That is not a backup made by your buddy.');
     if (!(file.format <= 1)) throw new Error('That backup is from a newer version. Update your buddy first.');
-    const data = {}, count = { notes: 0, items: 0, shots: 0 };
+    const data = {}, count = { notes: 0, items: 0, shots: 0, people: 0 };
     for (const [k, v] of Object.entries(file.data)) {
       const [kind, key] = k.split(':');
       if (!ONE_BY_ONE.test(k) || !id(key) || !plain(v)) continue;
       const clean = make[kind](v, key, now);
-      if (clean) { data[k] = clean; if (kind === 'note') count.notes++; if (kind === 'item') count.items++; }
+      if (clean) { data[k] = clean; if (kind === 'note') count.notes++; if (kind === 'item') count.items++; if (kind === 'person') count.people++; }
     }
     if (plain(file.data.settings)) data.settings = choices(file.data.settings);
     const p = progress(file.data.progress, now); if (p) data.progress = p;
@@ -81,7 +85,7 @@
     const both = (k) => [...(data[k] ?? []), ...(here[k] ?? []).filter((x) => !(data[k] ?? []).some((y) => y.id === x.id))];
     const out = { ...data, collections: both('collections'), sessions: both('sessions') };
     if ((here.progress?.xp ?? 0) > (data.progress?.xp ?? 0)) delete out.progress;
-    for (const k of Object.keys(data)) if (k.startsWith('note:') && here[k]?.updatedAt > data[k].updatedAt && !here[k].deletedAt) delete out[k];
+    for (const k of Object.keys(data)) if (/^(note|person):/.test(k) && here[k]?.updatedAt > data[k].updatedAt && !here[k].deletedAt) delete out[k];
     for (const k of Object.keys(data)) if (k.startsWith('task:') && here[k]) delete out[k];   // it has moved on since
     return out;
   };

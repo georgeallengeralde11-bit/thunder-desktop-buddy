@@ -36,6 +36,7 @@
       <p id="task-about">Schedule a task</p>
       <input id="task-text" aria-label="Task" placeholder="What needs doing?" maxlength="300" autocomplete="off">
       <div><select id="task-when" aria-label="Time for the task"></select><input id="task-at" type="datetime-local" aria-label="Day and time" hidden></div>
+      <div><label for="task-for">Who does it?</label><select id="task-for"></select><input id="task-name" aria-label="Their name" placeholder="Their name" maxlength="80" autocomplete="off" hidden></div>
       <div><button id="task-ok">Hatch an egg</button><button id="task-no" type="button">Cancel</button></div>
     </form>
   </main>
@@ -49,5 +50,7 @@
 <script src="../src/defaults.js"></script>
 <script src="../src/notes-store.js"></script>
 <script src="../src/tasks.js"></script>
+<script src="../src/team.js"></script>
+<script src="followup.js"></script>
 <script src="notepad.js"></script>
 </html>

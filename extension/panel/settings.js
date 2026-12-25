@@ -35,7 +35,7 @@
         const r = await P.ask({ type: 'restore', data }); if (!r?.ok) throw new Error('The backup could not be brought back. Nothing was removed.');
         P.go('settings'); P.say('Welcome back! Everything from the backup is here.');
       }, { className: 'main' });
-      found.replaceChildren(el('p', { style: 'margin-top:10px' }, el('strong', {}, `Backup from ${P.when(madeAt)}: `), `${many(count.notes, 'note')}, ${many(count.items, 'saved thing')} and ${many(count.shots, 'picture')}. They are added to what you have here. Settings come from the backup, and the higher rewards are kept.`), el('div', { className: 'line' }, go, P.button('Cancel', () => found.replaceChildren())));
+      found.replaceChildren(el('p', { style: 'margin-top:10px' }, el('strong', {}, `Backup from ${P.when(madeAt)}: `), `${many(count.notes, 'note')}, ${many(count.items, 'saved thing')}, ${many(count.shots, 'picture')} and ${count.people === 1 ? '1 person' : `${count.people} people`} on your team. They are added to what you have here. Settings come from the backup, and the higher rewards are kept.`), el('div', { className: 'line' }, go, P.button('Cancel', () => found.replaceChildren())));
       go.focus();
     }) } });
 
@@ -50,7 +50,7 @@
       el('h2', {}, 'Personality'),
       pick('Type', s().personality, Object.fromEntries(Object.entries(T.PERSONALITIES).map(([k, v]) => [k, v.label])), async (personality) => { await P.save({ personality }); about.textContent = T.PERSONALITIES[personality].about; }), about,
       pick('Random antics', s().frequency, { off: 'Never', calm: 'Seldom', normal: 'Normal', lively: 'Often' }, (frequency) => P.save({ frequency })),
-      check('Stay in one place', 'quiet'), check('Say hello', 'greetings'), check('Cheer me on and ask me questions', 'chats'), check('Ask me to play sometimes', 'invites'), check('Announce the time every hour', 'bannerOn'), check('Show little ones for scheduled tasks', 'littles'), 
+      check('Stay in one place', 'quiet'), check('Say hello', 'greetings'), check('Cheer me on and ask me questions', 'chats'), check('Ask me to play sometimes', 'invites'), check('Announce the time every hour', 'bannerOn'), check('Show little ones for scheduled tasks', 'littles'), check('Tell me when a one-on-one is due', 'checkins'),
       el('h2', {}, 'Hover and sound'),
       pick('When I point at my buddy', s().hover, T.HOVERS, (hover) => P.save({ hover }), (v) => (T.isOpen(progress, 'hover', v) ? null : T.howTo(`hover:${v}`))), check('Show the name when I point', 'nameTag'),
       check('Make sounds', 'sound'), check('Sounds for random antics too', 'soloSound'),
@@ -64,7 +64,7 @@
       el('h2', {}, 'On web pages'),
       check('Show a menu when I select text', 'selectionBar'), check('Show how far I have read on long pages', 'progressBar'), check('Show where links lead before I click', 'linkPreview'), check('Remember where I stopped reading', 'rememberScroll'), check('Preview screenshots before downloading', 'shotPreview'),
       el('h2', {}, 'Backup'),
-      el('p', { className: 'soft' }, 'Everything lives only in this Chrome. Removing your buddy, or clearing Chrome, removes it. A backup file keeps your notes, backpack, pictures, rewards and settings.'),
+      el('p', { className: 'soft' }, 'Everything lives only in this Chrome. Removing your buddy, or clearing Chrome, removes it. A backup file keeps your notes, team, backpack, pictures, rewards and settings.'),
       el('div', { className: 'line wrap' }, P.button('Save a backup', saveBackup, { className: 'main' }), P.button('Bring back a backup', () => file.click())), file, found,
       el('h2', {}, 'Hidden on'),
       s().disabledSites.length ? el('ul', { className: 'items' }, ...s().disabledSites.map((site) => el('li', {}, el('span', { className: 'grow' }, site), P.button('Show again', async (e) => { await P.save({ disabledSites: s().disabledSites.filter((x) => x !== site) }); e.target.closest('li').remove(); })))) : el('p', { className: 'soft' }, 'No websites.'),

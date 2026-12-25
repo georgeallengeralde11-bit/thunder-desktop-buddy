@@ -40,9 +40,9 @@
         if (old.length) await area.remove(old.map((n) => key(n.id)));
       },
       async exportText() {
-        const tasks = Object.entries(await area.get(null)).filter(([k]) => k.startsWith('task:')).map(([, t]) => t).sort((a, b) => a.due - b.due);
+        const saved = await area.get(null), tasks = Object.entries(saved).filter(([k]) => k.startsWith('task:')).map(([, t]) => t).sort((a, b) => a.due - b.due);
         return (await list()).map((n) => [`# ${n.title || 'Untitled'}`, n.body,
-          tasks.filter((t) => t.noteId === n.id).map((t) => `- [${t.doneAt ? 'x' : ' '}] ${t.text} (${new Date(t.due).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })})`).join('\n'),
+          tasks.filter((t) => t.noteId === n.id).map((t) => `- [${t.doneAt ? 'x' : ' '}] ${t.text} (${saved[`person:${t.person}`] ? `${saved[`person:${t.person}`].name}, ` : ''}${new Date(t.due).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })})`).join('\n'),
           n.checklist.map((c) => `- [${c.done ? 'x' : ' '}] ${c.text}`).join('\n')].filter(Boolean).join('\n\n')).join('\n\n---\n\n');
       },
     };

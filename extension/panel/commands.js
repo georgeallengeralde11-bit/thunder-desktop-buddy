@@ -3,7 +3,7 @@
   const T = globalThis.Thunder, P = T.panel, { el, icon } = T;
   const SUGGESTED = ['screenshot', 'save-page', 'open-notes', 'toggle-timer', 'page-outline', 'tabs'];
   // These have a screen here, so there is no need to go through the page.
-  const HERE = { 'open-backpack': 'backpack', settings: 'settings', calculator: 'calculator', 'text-tools': 'text', 'qr-code': 'qr', tabs: 'tabs', timer: 'timer', guide: 'guide', photo: 'photo', wardrobe: 'wardrobe', achievements: 'achievements' };
+  const HERE = { 'open-backpack': 'backpack', 'my-team': 'team', settings: 'settings', calculator: 'calculator', 'text-tools': 'text', 'qr-code': 'qr', tabs: 'tabs', timer: 'timer', guide: 'guide', photo: 'photo', wardrobe: 'wardrobe', achievements: 'achievements' };
   const QUIET = ['show-pet', 'hide-pet'];
 
   P.run = async (id) => {
@@ -39,6 +39,7 @@
       const sum = []; if (/\d/.test(q) && /[-+*/×÷x%−]/.test(q)) { try { const v = String(T.calculate(q)); if (v !== q) sum.push({ kind: 'sum', icon: 'calc', label: `= ${v}`, about: 'Enter copies the answer', open: () => P.copy(v, 'Answer copied.') }); } catch { /* not a sum after all */ } }
       return { sum, more: q.length < 2 ? [] : [
         ['Open tabs', tabs.filter((t) => t.title && has(t.title, t.url ?? '')).map((t) => ({ kind: 'tab', icon: 'tabs', label: short(t.title), about: t.active ? 'In front in its window' : 'Go to this tab', open: async () => { await chrome.tabs.update(t.id, { active: true }); await chrome.windows.update(t.windowId, { focused: true }); } }))],
+        ['Team', T.peopleIn(saved).filter((p) => has(p.name, p.role, p.strengths, p.notes)).map((p) => ({ kind: 'person', icon: 'people', label: short(p.name), about: short(p.role) || T.metText(p, Date.now()), open: () => P.go(`person/${p.id}`) }))],
         ['Notes', notes.filter((n) => has(n.title, n.body, ...n.checklist.map((c) => c.text), ...tasks.filter((t) => t.noteId === n.id).map((t) => t.text))).map((n) => ({ kind: 'note', icon: 'note', label: short(n.title) || short(n.body) || 'Untitled', about: short(n.title && n.body ? n.body : 'Note'), open: () => openNote(n.id) }))],
         ['Backpack', things.filter((i) => has(i.title, i.url, i.text, i.note)).map((i) => ({ kind: i.kind, icon: sort[i.kind][0], label: short(i.title || i.text || i.url), about: sort[i.kind][1], open: () => (go_[i.kind] ?? ((x) => chrome.tabs.create({ url: x.url })))(i) }))],
       ].map(([name, found]) => [name, found.slice(0, 5)]).filter(([, found]) => found.length) };

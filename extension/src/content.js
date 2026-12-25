@@ -429,6 +429,14 @@
     openTask(id);
   }
 
+  // Somebody has waited a while for a one-on-one. Who it is, only the panel says.
+  function checkIn(count) {
+    if (!shown) return;
+    if (ui.bubble() || games.on()) return void setTimeout(checkIn, 1500, count);
+    ui.say(count === 1 ? 'Somebody on your team would like some time with you.' : `${count} people on your team would like some time with you.`, { ms: 25000, buttons: [['Show me', () => openPanel('team')], ['Later', () => {}]] });
+    send('perform', { act: 'wave', ms: 2200, forced: true }); sound.play('chime'); wake();
+  }
+
   // --- Notepad ---
   const label = () => { hit.setAttribute('aria-label', `${pack.name}: open menu`); if (frame) frame.title = `${pack.name}'s notepad`; };
   const notepadOpen = () => !!frame && !frame.hidden;
@@ -540,7 +548,7 @@
     talk: async () => { if (!(await ask({ type: 'talk' }))?.ok) throw new Error('Not right now. Try again in a moment.'); },
     'come-down': () => { if (support === 'cloud') leave(); else ui.say('Already on the loose!'); }, 'show-time': () => showTime(), pat: () => { byHand = clock(); send('pet'); patted(); },
   };
-  for (const [id, view_] of Object.entries({ 'open-backpack': 'backpack', settings: 'settings', 'command-center': 'commands', calculator: 'calculator', 'text-tools': 'text', 'qr-code': 'qr', tabs: 'tabs', timer: 'timer', wardrobe: 'wardrobe', photo: 'photo', achievements: 'achievements', guide: 'guide' })) ACT[id] = () => { if (!openPanel(view_)) throw new Error('Your buddy is hidden here.'); };
+  for (const [id, view_] of Object.entries({ 'open-backpack': 'backpack', 'my-team': 'team', settings: 'settings', 'command-center': 'commands', calculator: 'calculator', 'text-tools': 'text', 'qr-code': 'qr', tabs: 'tabs', timer: 'timer', wardrobe: 'wardrobe', photo: 'photo', achievements: 'achievements', guide: 'guide' })) ACT[id] = () => { if (!openPanel(view_)) throw new Error('Your buddy is hidden here.'); };
   async function run(id) {
     if (!id.startsWith('game-')) games.stop(true);
     try { if (!ACT[id]) throw new Error('That is not something I can do yet.'); await ACT[id](); wake(); return true; } catch (e) { ui.say(e.message, { bad: true }); feel('error'); return false; }
@@ -562,7 +570,7 @@
   const ui = T.createUI({ root, host, view, listen, run, anchor: () => ({ x: body.x, y: body.y, half: 40 * size(), tall: 90 * size() }), onMenu: (on) => { if (on) { byHand = clock(); noise('pop'); } send('attend', { on }); wake(); }, onPoint: () => { byHand = clock(); noise('tick'); },
     menuOf: (name) => (name === 'tricks-menu' ? [...T.MENUS[name], ...T.EXTRA_TRICKS.filter((id) => !lockedTrick(id))] : T.MENUS[name]) });
   // --- Games. While one is on, it moves the buddy; afterwards they go back to where they were ---
-  const littles = T.createLittles({ root, before: buddyEl, view, size, still, open: (id, spot) => { byHand = clock(); noise('pop'); openTask(id, spot); }, sheet: (who) => fetch(chrome.runtime.getURL(`characters/${who}/little.png`)).then((r) => r.blob()).then(createImageBitmap) });
+  const littles = T.createLittles({ root, before: buddyEl, view, size, still, nameAt: (id) => chrome.runtime.getURL(`notepad/name.html#${id}`), open: (id, spot) => { byHand = clock(); noise('pop'); openTask(id, spot); }, sheet: (who) => fetch(chrome.runtime.getURL(`characters/${who}/little.png`)).then((r) => r.blob()).then(createImageBitmap) });
   const showLittles = () => littles.show(shown && !!settings?.littles && !games.on());
   const games = T.createGames({ root, before: buddyEl, listen, view, body, size, ledges: () => T.scanLedges(document, view()), noise: (name) => { byHand = clock(); noise(name); }, report: (result) => ask({ type: 'award', kind: 'game', ...result }), more: () => run('games-menu'), hops: () => pack.gait === 'hop',
     onStart() {
@@ -726,7 +734,13 @@
         break;
       case 'task-alert': reply(shown); if (shown) taskAlert(message); break;
       case 'task-lost': reply(shown); if (shown) { littles.use(message.list); ui.say(`${message.count === 1 ? 'A task' : `${message.count} tasks`} ran out of time. ${settings.littles ? 'Click the stone if it is finished.' : 'Look in the notepad.'}`, { ms: 12000 }); } break;
-      case 'task-card': if (message.close) closeTask(); else if (taskCard) { taskReady = true; Object.assign(taskCard.style, { visibility: 'visible', height: `${Math.min(message.height, view().height - 24)}px` }); } break;
+      case 'task-name': littles.named(message.id, message.on); break;
+      case 'check-in': reply(shown); if (shown) checkIn(message.count); break;
+      case 'task-card': if (message.close) closeTask(); else if (taskCard) {
+        // A card that grows, for a draft, moves up or down as far as it must to stay in the window.
+        const s = taskCard.style, room = view().height, h = Math.min(message.height, room - 24), side = s.bottom ? 'bottom' : 'top';
+        taskReady = true; Object.assign(s, { visibility: 'visible', height: `${h}px`, [side]: `${T.clamp(parseFloat(s[side]), 8, Math.max(8, room - h - 8))}px` });
+      } break;
       case 'card-ready': cardReady = true; if (card) Object.assign(card.style, { visibility: 'visible', height: `${Math.min(message.height, view().height - 24)}px` }); break;
       case 'card-empty': unseen = 0; closeCard(); break;
       case 'open-notepad': games.stop(true); openNotepad(); break;

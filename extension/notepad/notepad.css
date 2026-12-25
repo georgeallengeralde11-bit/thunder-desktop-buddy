@@ -99,3 +99,13 @@ fieldset { border: 0; margin: 0 0 8px; padding: 0; } legend { padding: 0 0 3px; 
 body.tab #strip { padding: 0 12px; }
 .card header { padding: 0 0 4px; } .card header p { flex: 1; } .card .close { padding: 0 7px; background: none; border-color: transparent; align-self: start; } .card .close:hover { background: var(--bolt); border-color: var(--line); }
 .card section > div { flex-wrap: wrap; } .card section header button:first-child { background: none; }
+/* Tasks for somebody on the team */
+#tasks .when select { font: inherit; color: #221f3d; background: #fff; border: 2px solid var(--line); padding: 1px 4px; max-width: 110px; }
+#task-form label { font-size: 13px; line-height: 18px; font-weight: 700; align-self: center; }
+#tasks li > .follow { grid-column: 1 / 5; padding: 4px 0 8px; }
+.follow textarea { display: block; background: #fff; color: #221f3d; border: 2px solid #221f3d; padding: 5px 8px; font: 14px/20px "Trebuchet MS", "Segoe UI", system-ui, sans-serif; resize: vertical; }
+.follow .line { display: flex; gap: 6px; margin-top: 6px; } .follow .main { background: var(--bolt); }
+.card section > .follow { display: block; margin-top: 10px; } .card section > .copied { margin-top: 10px; color: var(--ink); font-weight: 700; }
+body.name { padding: 0; height: 22px; overflow: hidden; display: flex; justify-content: center; align-items: center; font: 700 12px/16px "Trebuchet MS", "Segoe UI", system-ui, sans-serif; }
+#name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #fff; color: #221f3d; border: 2px solid #221f3d; padding: 0 4px; } #name:empty { display: none; }
+#tasks:has(.follow) { max-height: none; }

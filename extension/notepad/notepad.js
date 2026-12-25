@@ -2,7 +2,7 @@ const $ = (id) => document.getElementById(id);
 const T = Thunder, store = Thunder.createNotesStore(chrome.storage.local);
 const embedded = window.top !== window;
 let note = null, dirty = false, timer = 0, saving = Promise.resolve(), deletedId = null, lastSaved = 0;
-let all = [], pad = T.cleanPad({}), tasks = [], moving = null;
+let all = [], pad = T.cleanPad({}), tasks = [], people = [], moving = null;
 
 document.body.classList.toggle('tab', !embedded);
 
@@ -63,18 +63,20 @@ async function renderReminders() {
 const ask = async (message) => {
   const r = await chrome.runtime.sendMessage(message).catch(() => null);
   if (!r?.ok) say(r?.error ?? 'That did not work. Try again.', true);
-  return !!r?.ok;
+  return r?.ok ? r : null;
 };
 async function readTasks() {
-  tasks = Object.entries(await chrome.storage.local.get(null)).filter(([k]) => k.startsWith('task:')).map(([, t]) => t);
+  const saved = await chrome.storage.local.get(null);
+  tasks = Object.entries(saved).filter(([k]) => k.startsWith('task:')).map(([, t]) => t); people = T.peopleIn(saved);
   renderTasks();
 }
 function renderTasks() {
   if (!note) return;
   const mine = tasks.filter((t) => t.noteId === note.id).sort((a, b) => !!a.doneAt - !!b.doneAt || a.due - b.due), typing = document.activeElement?.closest?.('#tasks li');
-  if (typing && document.activeElement.type === 'text') { for (const li of $('tasks').children) li.tick?.(); return; }     // not while its words are being changed
+  if (typing && ['text', 'textarea'].includes(document.activeElement.type)) { for (const li of $('tasks').children) li.tick?.(); return; }     // not while its words are being changed
   $('tasks').replaceChildren(...mine.map((t) => {
     const li = document.createElement('li'), face = document.createElement('span'), box = document.createElement('input'), text = document.createElement('input'), drop = document.createElement('button'), when = document.createElement('span'), words = document.createElement('span'), more = document.createElement('button');
+    const person = people.find((p) => p.id === t.person);
     li.dataset.id = t.id; li.className = t.doneAt ? 'finished' : ''; face.className = 'face'; when.className = 'when'; drop.className = 'drop';
     box.type = 'checkbox'; box.checked = !!t.doneAt; box.setAttribute('aria-label', `Finished: ${t.text}`);
     text.value = t.text; text.className = t.doneAt ? 'done' : ''; text.maxLength = 300; text.setAttribute('aria-label', 'Scheduled task');
@@ -83,7 +85,7 @@ function renderTasks() {
       const now = Date.now(), stage = T.taskStage(t, now), late = !t.doneAt && t.due <= now, i = T.LITTLE.frames.indexOf(stage === 'done' ? 'grown' : stage);
       face.style.backgroundImage = `url(../characters/${t.who}/little.png)`; face.style.backgroundPositionX = `${-i * T.LITTLE.width}px`;
       li.dataset.stage = stage; words.className = late ? 'late' : '';
-      words.textContent = t.doneAt ? `Finished ${T.clockText(t.doneAt)}` : `${T.clockText(t.due)}, ${T.dueText(t, now)}`; more.hidden = !!t.doneAt;
+      words.textContent = t.doneAt ? `Finished ${T.clockText(t.doneAt)}${person ? ` by ${person.name}` : ''}` : `${T.clockText(t.due)}, ${T.dueText(t, now)}`; more.hidden = !!t.doneAt;
     };
     box.onchange = () => ask({ type: 'task-done', id: t.id, on: box.checked });
     text.onchange = () => { if (text.value.trim()) ask({ type: 'task-text', id: t.id, text: text.value }); else text.value = t.text; };
@@ -91,7 +93,17 @@ function renderTasks() {
     text.onblur = () => setTimeout(renderTasks, 200);
     drop.onclick = () => ask({ type: 'task-remove', id: t.id });
     more.onclick = () => openTaskForm(t);
-    when.append(words, more); li.append(face, box, text, drop, when); li.tick();
+    const extra = [];
+    if (people.length && !t.doneAt) {
+      const who = document.createElement('select'); who.setAttribute('aria-label', `Who does it: ${t.text}`);
+      who.append(new Option('Me', ''), ...people.map((p) => new Option(T.shortName(p, people), p.id))); who.value = person?.id ?? '';
+      who.onchange = () => ask({ type: 'task-give', id: t.id, person: who.value || null }); extra.push(who);
+    }
+    if (person && !t.doneAt) {
+      const chase = document.createElement('button'); chase.textContent = 'Follow up'; extra.push(chase);
+      chase.onclick = () => { const open = li.querySelector('.follow'); if (open) return open.remove(); li.append(T.followUpBox({ task: t, person, done: say, fail: (text) => say(text, true) })); li.querySelector('.follow').scrollIntoView({ block: 'nearest' }); };
+    }
+    when.append(words, more, ...extra); li.append(face, box, text, drop, when); li.tick();
     return li;
   }));
 }
@@ -102,6 +114,7 @@ function openTaskForm(task = null) {
   $('task-form').hidden = false; $('schedule').setAttribute('aria-expanded', 'true');
   $('task-about').textContent = task ? `More time for: ${task.text}` : 'Schedule a task';
   $('task-text').hidden = !!task; $('task-text').value = task ? '' : $('new-item').value.trim(); $('task-ok').textContent = task ? 'Give more time' : 'Hatch an egg';
+  $('task-for').replaceChildren(new Option('Me', ''), ...people.map((p) => new Option(p.name, p.id)), new Option('Somebody new', 'new')); $('task-for').parentElement.hidden = !!task; $('task-name').value = ''; $('task-name').hidden = true;
   $('task-when').value = 'h1'; pickTime();
   (task ? $('task-when') : $('task-text')).focus({ preventScroll: true });
 }
@@ -113,6 +126,7 @@ function pickTime() {
 }
 for (const [k, label] of [...Object.entries(T.TASK_TIMES), ['own', 'Pick a day and time']]) $('task-when').append(new Option(label, k));
 $('task-when').onchange = pickTime;
+$('task-for').onchange = () => { const fresh = $('task-for').value === 'new'; $('task-name').hidden = !fresh; if (fresh) $('task-name').focus(); };
 $('schedule').onclick = () => ($('task-form').hidden ? openTaskForm() : closeTaskForm());
 $('task-no').onclick = closeTaskForm;
 $('task-form').onsubmit = async (e) => {
@@ -120,8 +134,16 @@ $('task-form').onsubmit = async (e) => {
   const key = $('task-when').value, due = key === 'own' ? new Date($('task-at').value).getTime() : T.taskTime(key, Date.now()), text = $('task-text').value.trim(), id = moving;
   if (!id && !text) { say('Write what the task is first.', true); return $('task-text').focus(); }
   if (!(due > Date.now())) return say('Pick a time that is still to come.', true);
+  let person = id ? null : $('task-for').value || null;
+  if (person === 'new') {
+    const name = $('task-name').value.trim();
+    if (!name) { say('Write their name first.', true); return $('task-name').focus(); }
+    const added = await ask({ type: 'person-save', name, who: await T.nextLook(chrome.storage.local) }); if (!added) return;
+    person = added.id; people = T.peopleIn(await chrome.storage.local.get(null));
+    $('task-for').add(new Option(name, person), 1); $('task-for').value = person; $('task-name').hidden = true;      // if the next step fails, they are not added twice
+  }
   if (!id) await flush();
-  if (!await ask(id ? { type: 'task-more', id, due } : { type: 'task-add', noteId: note.id, text, due })) return;
+  if (!await ask(id ? { type: 'task-more', id, due } : { type: 'task-add', noteId: note.id, text, due, person })) return;
   if (!id && $('new-item').value.trim() === text) $('new-item').value = '';
   closeTaskForm(); say(id ? 'More time given.' : 'An egg is waiting at the bottom of the page.');
 };
@@ -314,7 +336,7 @@ chrome.storage.local.onChanged.addListener((changes) => {
   if (changes.openNote?.newValue) takeRequest().then((n) => n && openNote(n));
   if (note && changes.wantTask?.newValue) wantTask();
   if (note && Object.keys(changes).some((k) => k.startsWith('reminder:'))) renderReminders();
-  if (Object.keys(changes).some((k) => k.startsWith('task:'))) readTasks();
+  if (Object.keys(changes).some((k) => /^(task|person):/.test(k))) readTasks();
   if (changes.settings && !padWaits) { pad = T.cleanPad(changes.settings.newValue?.pad); paint(); renderTabs(); }
   if (Object.keys(changes).some((k) => k.startsWith('note:'))) readNotes();
   if (!$('list-view').hidden) renderList();

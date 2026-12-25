@@ -10,8 +10,7 @@
   const face = (url) => (!/^https?:/.test(url ?? '') ? icon('link', 18) : el('img', { width: 20, height: 20, alt: '', src: `${chrome.runtime.getURL('_favicon/')}?pageUrl=${encodeURIComponent(url)}&size=32` }));
   let tab = 'all', group = '';
 
-  // Two presses to delete, so nothing goes by accident.
-  const remover = (label, fn) => { let sure = 0; const b = P.button(icon('trash', 14), async () => { if (!sure) { b.append(' Sure?'); sure = setTimeout(() => { sure = 0; b.replaceChildren(icon('trash', 14)); }, 3000); return; } clearTimeout(sure); await fn(); }, { 'aria-label': `Delete ${label}`, title: 'Delete' }); return b; };
+  const { remover } = P;
 
   P.view('backpack', { title: 'Backpack', async show(box) {
     let groups = await P.backpack.collections();

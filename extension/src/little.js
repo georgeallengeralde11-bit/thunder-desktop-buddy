@@ -10,9 +10,10 @@
     .little button{all:unset;position:absolute;bottom:0;left:18%;width:64%;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
     .little:has(button:hover) canvas{filter:drop-shadow(2px 0 #ffd84a) drop-shadow(-2px 0 #ffd84a) drop-shadow(0 2px #ffd84a) drop-shadow(0 -2px #ffd84a)} .little button:focus-visible{outline:3px solid #4b57d6}
     .little.faded{opacity:.25} .little.faded button,.little.leaving button{pointer-events:none}
+    .little iframe{left:50%;height:22px;transform:translateX(-50%);pointer-events:none;visibility:hidden} .little iframe.on{visibility:visible}
     .littles .more{position:absolute;bottom:8px;font:700 13px/18px "Trebuchet MS","Segoe UI",system-ui,sans-serif;color:#221f3d;background:#fff;border:2px solid #221f3d;padding:0 5px}`;
 
-  T.createLittles = ({ root, before, view, size, still, sheet, open }) => {
+  T.createLittles = ({ root, before, view, size, still, sheet, open, nameAt }) => {
     const layer = document.createElement('div'), more = document.createElement('div'), here = new Map(), sheets = new Map();
     layer.className = 'littles'; more.className = 'more'; more.hidden = true; more.style.display = 'none'; root.insertBefore(layer, before); layer.append(more);
     let list = [], on = false, timer = 0, beat = 0, tall = 0;
@@ -33,7 +34,8 @@
     }
     function resize(one) {
       Object.assign(one.canvas.style, { width: `${wide()}px`, height: `${H * scale()}px` });
-      one.button.style.height = `${(TALL[one.stage] + 2) * scale()}px`;
+      one.button.style.height = `${(TALL[one.stage] + 2) * scale()}px`; one.tag?.style.setProperty('bottom', `${(TALL[one.stage] + 2) * scale()}px`);
+      one.tag?.style.setProperty('width', `${Math.max(46, Math.floor(wide() * (one.dead ? 0.84 : 1.12)))}px`);
     }
     function add(task, stage) {
       const el = document.createElement('div'), canvas = document.createElement('canvas'), button = document.createElement('button');
@@ -41,10 +43,19 @@
       el.append(canvas, button); layer.append(el);
       const one = { task, el, canvas, button, stage, x: 0, next: Date.now() + 2000 + Math.random() * 4000, shift: Math.floor(Math.random() * 12), dead: stage === 'grave' };
       button.addEventListener('click', (e) => { if (e.isTrusted) open(task.id, { x: one.x + wide() / 2, y: TALL[one.stage] * scale() }); });
-      here.set(task.id, one); resize(one); label(one);
-      picture(task.who).then((s) => { one.sheet = s; one.frame = null; tick(); });
+      here.set(task.id, one); wear(one); label(one); dress(one);
       return one;
     }
+    const dress = (one) => { const who = one.who = one.task.who; picture(who).then((s) => { if (one.who !== who) return; one.sheet = s; one.frame = null; tick(); }); };
+    // The name of the person who has the task sits in a frame of our own. This page is told only that there is one.
+    function wear(one) {
+      if (!!one.tag !== !!one.task.named) {
+        one.tag?.remove(); one.tag = null;
+        if (one.task.named) { one.tag = document.createElement('iframe'); one.tag.tabIndex = -1; one.tag.title = 'Who has this task'; one.tag.src = nameAt(one.task.id); one.el.append(one.tag); }
+      }
+      resize(one);
+    }
+    function use(one, task) { one.task = task; if (one.who !== task.who) dress(one); wear(one); }
     const label = (one) => { one.el.dataset.stage = one.stage; one.button.setAttribute('aria-label', name(one.stage)); };
     const pop = (one, from) => { if (!still()) one.canvas.animate(from, { duration: 450, easing: 'ease-out' }); };
     const RISE = [{ translate: '0 100%' }, { translate: '0 0' }], HATCH = [{ scale: '.4', filter: 'brightness(3)' }, { scale: '1.15 .9' }, { scale: '1' }];
@@ -62,7 +73,7 @@
       for (const [i, [t]] of dead.entries()) {
         let one = here.get(t.id);
         if (one && !one.dead) { ghost(one); one.el.remove(); here.delete(t.id); one = null; }
-        const born = !one; one ??= add(t, 'grave'); one.task = t; place(one, plot(i), !born && fresh && !still() ? 500 : 0); one.canvas.style.transform = '';
+        const born = !one; one ??= add(t, 'grave'); use(one, t); place(one, plot(i), !born && fresh && !still() ? 500 : 0); one.canvas.style.transform = '';
         if (born && fresh) pop(one, RISE);
       }
       for (const [t, stage] of alive) {
@@ -72,7 +83,7 @@
           const taken = new Set([...here.values()].map((o) => o.slot)); let slot = 0; while (taken.has(slot)) slot++;
           one = add(t, stage); one.slot = slot; place(one, home(slot)); if (fresh) pop(one, HATCH);
         }
-        one.task = t; grow(one, stage);
+        use(one, t); grow(one, stage);
       }
       more.style.display = graves.length > dead.length ? 'block' : 'none'; more.textContent = `+${graves.length - dead.length}`; more.style.left = `${plot(dead.length) + 8}px`;
     }
@@ -94,6 +105,7 @@
       if (!one || one.leaving) return false;
       one.leaving = true; one.slot = null; one.el.classList.add('leaving');
       const gone = () => { one.el.remove(); if (here.get(id) === one) here.delete(id); };
+      one.tag?.remove(); one.tag = null;
       if (still() || !on) { gone(); return true; }
       if (one.dead) { ghost(one); const down = one.canvas.animate([{ translate: '0 0', opacity: 1 }, { translate: '0 100%', opacity: 0 }], { duration: 700, delay: 500, fill: 'both' }); down.onfinish = gone; return true; }
       const egg = ['egg', 'crack', 'baby'].includes(one.stage);
@@ -140,10 +152,11 @@
         if (on) settle(false); run();
       },
       resize() { if (!on) return; for (const one of here.values()) { resize(one); if (!one.dead && !one.leaving) place(one, home(one.slot)); } settle(false); },
+      named(id, on) { here.get(id)?.tag?.classList.toggle('on', on); },
       // Out of the way of the box somebody is typing in.
       avoid(f) { for (const one of here.values()) one.el.classList.toggle('faded', !!f && one.x + wide() > f.left && one.x < f.right && f.bottom > view().height - TALL[one.stage] * scale()); },
       where: (id) => { const one = here.get(id); return one && on ? { x: one.x + wide() / 2, y: TALL[one.stage] * scale() } : null; },
-      look: () => (on ? [...here.values()].map((o) => ({ id: o.task.id, stage: o.stage, x: Math.round(o.x + wide() / 2), y: Math.round(view().height - 12 * scale()), leaving: !!o.leaving, who: o.task.who })) : []),
+      look: () => (on ? [...here.values()].map((o) => ({ id: o.task.id, stage: o.stage, x: Math.round(o.x + wide() / 2), y: Math.round(view().height - 12 * scale()), leaving: !!o.leaving, who: o.task.who, named: !!o.tag?.classList.contains('on') })) : []),
       stop() { on = false; clearInterval(timer); layer.remove(); },
     };
   };

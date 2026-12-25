@@ -1,6 +1,6 @@
 # Companion upgrade: checklist
 
-Every "Done" item has a check in `tests/` that passes. Version 1.1.0.
+Every "Done" item has a check in `tests/` that passes. Version 1.2.0.
 
 ## Done
 | Area | What works |
@@ -18,6 +18,7 @@ Every "Done" item has a check in `tests/` that passes. Version 1.1.0.
 | Friends | Eight buddies to choose from, each with a trick, cheers and questions; five games on the page |
 | Notepad | Tabs, colours, paper, letters, text size with Shift + scroll |
 | Scheduled tasks | A little one grows with each task, calls 5 minutes before, and leaves a gravestone when time runs out |
+| My Team | A card for each person, a one-on-one log, check-in nudges, tasks with a name on the egg, follow-ups to copy |
 | Everyday | One search for actions, tabs, notes, saved things and sums; backup and restore; guide; welcome page |
 
 Tried on real websites on 25 December 2026: pypi.org, nodejs.org, rubygems.org, nuget.org, code.claude.com, packagist.org, hex.pm, jsr.io (its bot check only), pub.dev, bitbucket.org, maven.google.com.

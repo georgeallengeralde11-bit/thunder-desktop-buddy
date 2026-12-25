@@ -47,7 +47,7 @@ Now and then your buddy asks to play. Turn that off with **Ask me to play someti
 ## Sounds
 Off until you turn on **Make sounds** in Settings. Each character has its own voice, and tricks, menus and landings have their own noises. Random antics stay silent unless you also turn on **Sounds for random antics too**.
 
-## Reminders, focus and time of day
+## Reminders and scheduled tasks
 - **Reminders:** in any note or checklist item, write `@` and a time, then what to do: `@3pm call Sam`, `@15:00 call Sam`, `@tomorrow 9am bins`, `@in 20 min stretch`. A time without am or pm uses the 24-hour clock. The notepad shows the day and time it understood.
 - **Scheduled tasks:** in a note, press **Schedule**, write the task and pick a time. An egg appears at the bottom of the page and grows up as the time comes closer: egg, baby, child, grown-up. It takes after the buddy you had when you made it.
   - Five minutes before the time (or half-way, for very short ones) your buddy and the little one call you, with a card for the task.
@@ -57,6 +57,18 @@ Off until you turn on **Make sounds** in Settings. Each character has its own vo
 
 ![The notepad in four styles, and little ones from egg to gravestone](docs/little-ones-preview.png)
 
+## My Team
+For people who lead others. Click your buddy and choose **My Team**.
+
+- **A card for each person:** what they do, strengths, notes, and a short log of your one-on-ones.
+- **Check-ins:** choose every week, two weeks or month. When it is time, your buddy tells you, on weekdays between 9:00 and 18:00. Turn it off with **Tell me when a one-on-one is due** in Settings.
+- **Give a task:** from a person's card, or with **Who does it?** when you schedule a task in a note. The egg wears their name and looks like the character you pick for them.
+- **Follow up:** if the task runs late, its card opens with a friendly message, ready to copy. **Other words** gives you another version. Nothing is sent for you.
+- Taking somebody off your team keeps their tasks and makes them yours.
+
+![My Team, a person's card, eggs with names, and a follow-up for a late task](docs/my-team-preview.png)
+
+## Focus and time of day
 - **Focus timer:** toolbar button, then 15, 25 or 45 minutes.
 - **Time of day:** coffee from 6 to 11 in the morning, pyjamas from 10 at night to 6.
 - Chrome must be running for a reminder or a task to call on time. Missed ones appear when it next opens.
@@ -94,7 +106,7 @@ More shortcuts: Alt+Shift+K command center, Alt+Shift+S screenshot, Alt+Shift+H 
 If a shortcut shows "Not set" after an update, choose **Change shortcuts** in Settings and type it in once.
 
 ## Privacy
-Everything stays in this Chrome profile. Web pages never receive the words of a note, reminder or task. Nothing is sent anywhere, with two exceptions you start yourself: **Define** opens Wiktionary and **Translate** opens Google Translate with the text you selected. Permissions and their reasons are in `docs/COMPANION-CHECKLIST.md`, and the full privacy policy is in [PRIVACY.md](PRIVACY.md).
+Everything stays in this Chrome profile. Web pages never receive the words of a note, reminder or task, or the name of anybody on your team. Nothing is sent anywhere, with two exceptions you start yourself: **Define** opens Wiktionary and **Translate** opens Google Translate with the text you selected. Permissions and their reasons are in `docs/COMPANION-CHECKLIST.md`, and the full privacy policy is in [PRIVACY.md](PRIVACY.md).
 
 Notes live only in this Chrome profile. Removing the extension deletes them, so use **All notes > Export all** first. That covers notes only: download any pictures you want to keep from the backpack.
 
