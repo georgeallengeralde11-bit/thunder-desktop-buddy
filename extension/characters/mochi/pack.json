@@ -1,0 +1,214 @@
+{
+ "name": "Mochi",
+ "about": "A round cream cat. No cup is safe on a ledge.",
+ "gait": "walk",
+ "signature": "cup",
+ "startled": "alarm",
+ "frame": 48,
+ "columns": 8,
+ "animations": {
+  "idle": {
+   "ms": 900,
+   "frames": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "look": {
+   "ms": 1000,
+   "frames": [
+    4,
+    5,
+    6
+   ]
+  },
+  "walk": {
+   "ms": 130,
+   "frames": [
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "climb": {
+   "ms": 170,
+   "frames": [
+    11,
+    12
+   ]
+  },
+  "sit": {
+   "ms": 900,
+   "frames": [
+    13,
+    14,
+    15,
+    16
+   ]
+  },
+  "sniff": {
+   "ms": 220,
+   "frames": [
+    17,
+    18
+   ]
+  },
+  "signature": {
+   "ms": 160,
+   "frames": [
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29
+   ],
+   "once": true
+  },
+  "dance": {
+   "ms": 220,
+   "frames": [
+    30,
+    31
+   ]
+  },
+  "yawn": {
+   "ms": 500,
+   "frames": [
+    32,
+    33,
+    34
+   ]
+  },
+  "sleep": {
+   "ms": 1100,
+   "frames": [
+    35,
+    36
+   ]
+  },
+  "stretch": {
+   "ms": 650,
+   "frames": [
+    37,
+    38
+   ]
+  },
+  "notepad": {
+   "ms": 900,
+   "frames": [
+    39,
+    40,
+    41
+   ]
+  },
+  "think": {
+   "ms": 420,
+   "frames": [
+    42,
+    43
+   ]
+  },
+  "idea": {
+   "ms": 260,
+   "frames": [
+    44,
+    45
+   ]
+  },
+  "compute": {
+   "ms": 150,
+   "frames": [
+    46,
+    47
+   ]
+  },
+  "banner": {
+   "ms": 280,
+   "frames": [
+    48,
+    49
+   ]
+  },
+  "startled": {
+   "ms": 140,
+   "frames": [
+    50,
+    51
+   ]
+  },
+  "pet": {
+   "ms": 260,
+   "frames": [
+    52,
+    53
+   ]
+  },
+  "eat": {
+   "ms": 260,
+   "frames": [
+    54,
+    55,
+    56
+   ]
+  },
+  "dangle": {
+   "ms": 240,
+   "frames": [
+    57,
+    58
+   ]
+  },
+  "fall": {
+   "ms": 110,
+   "frames": [
+    59,
+    60
+   ]
+  },
+  "deliver": {
+   "ms": 260,
+   "frames": [
+    61,
+    62,
+    63,
+    64
+   ],
+   "once": true
+  },
+  "read": {
+   "ms": 1300,
+   "frames": [
+    65,
+    66,
+    67,
+    68
+   ]
+  },
+  "celebrate": {
+   "ms": 190,
+   "frames": [
+    69,
+    70
+   ]
+  },
+  "coffee": {
+   "ms": 800,
+   "frames": [
+    71,
+    72,
+    73,
+    74,
+    75
+   ]
+  }
+ }
+}

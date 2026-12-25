@@ -1,0 +1,30 @@
+:root { color-scheme: light; --line: #221f3d; }
+body { width: 268px; margin: 0; padding: 14px; font: 14px/20px "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: var(--line); background: #e4e8f8; }
+header { margin-bottom: 10px; }
+fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: 6px; }
+legend { padding: 0; font-weight: 700; margin-bottom: 6px; }
+.pick { flex: 1; position: relative; flex-direction: column; gap: 0; padding: 4px 0 6px; background: #fff; border: 2px solid transparent; cursor: pointer; }
+.pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.pick canvas { width: 72px; height: 72px; image-rendering: pixelated; }
+.pick:hover { border-color: #9aa3d8; }
+.pick:has(:checked) { border-color: var(--line); background: #ffe88c; font-weight: 700; }
+.pick:has(:focus-visible) { outline: 3px solid #4b57d6; outline-offset: 1px; }
+#about { margin: 8px 0 12px; min-height: 34px; }
+h1 { font-size: 20px; line-height: 24px; margin: 0; }
+p { margin: 2px 0 0; font-size: 13px; line-height: 17px; }
+.actions { display: flex; gap: 8px; margin-bottom: 8px; }
+button { flex: 1; font: inherit; font-weight: 700; color: inherit; background: #ffd84a; border: 2px solid var(--line); padding: 6px 4px; cursor: pointer; }
+button + button { background: #fff; }
+button:hover:enabled { background: #ffe88c; }
+button:disabled { opacity: .5; cursor: default; }
+#focus { padding: 8px; margin: 10px 0 4px; background: #fff; }
+#focus-text { display: block; font-weight: 700; margin-bottom: 6px; }
+#focus-buttons { display: flex; gap: 6px; }
+#focus button { background: #fff; padding: 4px 2px; }
+#focus button:hover { background: #ffe88c; }
+#focus #focus-stop { width: 100%; margin: 0; }
+[hidden] { display: none !important; }
+label { display: flex; gap: 8px; align-items: center; padding: 6px 0; overflow-wrap: anywhere; }
+input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: #4b57d6; }
+a { display: inline-block; margin-top: 6px; color: #34409f; }
+:focus-visible { outline: 3px solid #4b57d6; outline-offset: 1px; }

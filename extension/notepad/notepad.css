@@ -1,0 +1,54 @@
+:root { color-scheme: light; --line: #221f3d; --paper: #fff6cf; --rule: #eadfa6; --bolt: #ffd84a; --soft: #6a5f3a; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; background: transparent; }
+body { font: 15px/24px "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: var(--line); padding: 14px 8px 8px 4px; }
+/* Stepped corners, like the sprites: the box plus two offset copies. */
+.pad { height: 100%; position: relative; display: flex; flex-direction: column; background: var(--paper);
+  box-shadow: 0 -4px 0 0 var(--line), 0 4px 0 0 var(--line), 4px 0 0 0 var(--line), -4px 0 0 0 var(--line); }
+.rings { position: absolute; top: -14px; left: 9px; width: 298px; max-width: calc(100% - 18px); height: 18px;
+  background: repeating-linear-gradient(90deg, var(--line) 0 4px, #c9cde4 4px 8px, var(--line) 8px 12px, transparent 12px 26px); }
+header, footer { display: flex; gap: 6px; align-items: center; padding: 10px 12px 8px; }
+footer { border-top: 2px solid var(--rule); padding: 8px 12px; min-height: 48px; }
+#hide, #undo { margin-left: auto; }
+#status { flex: 1; font-size: 13px; line-height: 16px; color: var(--soft); }
+#status.bad { color: #a3172f; font-weight: 700; }
+button { font: inherit; font-size: 13px; line-height: 18px; font-weight: 700; color: var(--line); background: #fff; border: 2px solid var(--line); padding: 4px 9px; cursor: pointer; }
+button:hover { background: var(--bolt); }
+button:active { transform: translateY(1px); }
+:focus-visible { outline: 3px solid #4b57d6; outline-offset: 1px; }
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; padding: 0 12px; }
+input, textarea { font: inherit; color: inherit; background: transparent; border: 0; width: 100%; padding: 0 2px; }
+::placeholder { color: #857a50; opacity: 1; }
+#title { font-size: 19px; font-weight: 700; line-height: 30px; height: 32px; flex: none; border-bottom: 2px solid var(--line); }
+#body { flex: 1; min-height: 120px; resize: none; line-height: 24px; padding: 0 2px;
+  background: repeating-linear-gradient(transparent 0 23px, var(--rule) 23px 24px) local; }
+#title:focus-visible, #body:focus-visible { outline: none; }
+#title:focus-visible { border-color: #4b57d6; }
+ul { list-style: none; margin: 0; padding: 0; }
+#checklist { max-height: 40%; overflow: auto; flex: none; }
+#checklist li { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+#checklist input[type=checkbox] { width: 18px; height: 18px; flex: none; accent-color: #4b57d6; margin: 0 0 0 2px; }
+#checklist .done { text-decoration: line-through; color: var(--soft); }
+#checklist button { padding: 0 7px; border-color: transparent; background: none; }
+#checklist button:hover { border-color: var(--line); }
+#add-item { display: flex; gap: 6px; padding: 6px 0; flex: none; }
+#search { border: 2px solid var(--line); background: #fff; padding: 4px 8px; flex: none; margin-bottom: 8px; }
+#notes button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 2px solid var(--rule); background: none; padding: 8px 4px; font-weight: 400; }
+#notes button:hover { background: var(--bolt); }
+#notes strong, #notes span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#notes strong { font-size: 15px; line-height: 20px; }
+#empty { color: var(--soft); }
+body.tab { max-width: 640px; margin: auto; padding: 32px 16px 24px; }
+html:has(body.tab) { background: #dfe6f5; }
+body.tab #hide { display: none; }
+#reminders { flex: none; max-height: 76px; overflow: auto; font-size: 13px; line-height: 18px; }
+#reminders li { padding: 2px 6px; margin-top: 3px; background: #ffe88c; border-left: 4px solid var(--line); overflow-wrap: anywhere; }
+body.card { padding: 8px; height: auto; }
+.card main { padding: 0; overflow: visible; background: var(--paper); box-shadow: 0 -4px 0 0 var(--line), 0 4px 0 0 var(--line), 4px 0 0 0 var(--line), -4px 0 0 0 var(--line); }
+.card section { padding: 10px 12px 12px; }
+.card section + section { border-top: 2px solid var(--rule); }
+.card p { margin: 0; font-size: 13px; line-height: 18px; color: var(--soft); }
+.card h1 { margin: 0 0 10px; font-size: 17px; line-height: 23px; overflow-wrap: anywhere; }
+.card section div { display: flex; gap: 6px; }
+.card section button:first-child { background: var(--bolt); }

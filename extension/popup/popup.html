@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Thunder</title>
+<link rel="stylesheet" href="popup.css">
+<header><div><h1 id="name">Thunder</h1><p id="where" role="status"></p></div></header>
+<fieldset id="characters"><legend>Choose your buddy</legend></fieldset>
+<p id="about"></p>
+<div class="actions"><button id="notes">Open notepad</button><button id="time">Show the time</button></div>
+<div id="focus"><span id="focus-text">Focus timer</span><span id="focus-buttons"><button data-minutes="15">15 min</button><button data-minutes="25">25 min</button><button data-minutes="45">45 min</button></span><button id="focus-stop" hidden>Stop</button></div>
+<label><input type="checkbox" id="enabled"><span id="out-name">Out on your pages</span></label>
+<label><input type="checkbox" id="site"><span id="site-name">Show on this site</span></label>
+<label><input type="checkbox" id="banner">Announce the time every hour</label>
+<label><input type="checkbox" id="quiet">Stay in one place</label>
+<a href="../notepad/notepad.html" target="_blank">Open notes in a tab</a>
+<script src="popup.js"></script>
+</html>

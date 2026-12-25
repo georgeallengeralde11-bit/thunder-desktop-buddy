@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Notepad</title>
+<link rel="stylesheet" href="notepad.css">
+<div class="pad">
+  <div class="rings" aria-hidden="true"></div>
+  <header>
+    <button id="show-list">All notes</button>
+    <button id="new">New note</button>
+    <button id="hide">Hide</button>
+  </header>
+  <main id="note-view">
+    <input id="title" aria-label="Title" placeholder="Title" maxlength="200" autocomplete="off">
+    <textarea id="body" aria-label="Note" placeholder="Write something down. For a reminder, start a line with @3pm"></textarea>
+    <ul id="reminders" aria-label="Reminders"></ul>
+    <ul id="checklist" aria-label="Checklist"></ul>
+    <form id="add-item"><input id="new-item" aria-label="New checklist item" placeholder="Add a checklist item" autocomplete="off"><button>Add</button></form>
+  </main>
+  <main id="list-view" hidden>
+    <input id="search" type="search" aria-label="Search notes" placeholder="Search notes">
+    <ul id="notes"></ul>
+    <p id="empty" hidden></p>
+  </main>
+  <footer><span id="status" role="status"></span><button id="undo" hidden>Undo</button><button id="delete">Delete</button><button id="export" hidden>Export all</button></footer>
+</div>
+<script src="../src/notes-store.js"></script>
+<script src="notepad.js"></script>
+</html>

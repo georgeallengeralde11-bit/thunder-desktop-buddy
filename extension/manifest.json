@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Thunder, your desktop buddy",
+  "short_name": "Thunder",
+  "version": "0.3.0",
+  "description": "A pixel art puppy, cat or frog who walks, climbs and naps on the pages you visit, and keeps your notes.",
+  "minimum_chrome_version": "121",
+  "incognito": "not_allowed",
+  "permissions": ["storage", "scripting", "alarms", "notifications"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "src/background.js" },
+  "action": { "default_popup": "popup/popup.html", "default_title": "Thunder" },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "commands": {
+    "toggle-notepad": { "suggested_key": { "default": "Alt+Shift+N" }, "description": "Open or hide the notepad" }
+  },
+  "content_scripts": [{
+    "matches": ["<all_urls>"],
+    "js": ["src/clock.js", "src/brain.js", "src/body.js", "src/ledges.js", "src/sprites.js", "src/content.js"],
+    "run_at": "document_idle"
+  }],
+  "web_accessible_resources": [{
+    "resources": ["notepad/*", "src/notes-store.js", "characters/*"],
+    "matches": ["<all_urls>"],
+    "use_dynamic_url": true
+  }]
+}
