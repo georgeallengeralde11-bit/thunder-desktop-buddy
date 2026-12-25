@@ -2,7 +2,9 @@
 
 ![Thunder thinking beside the notepad, climbing, sitting on a card, showing the time, sleeping and working](docs/thunder-preview.png)
 
-A pixel art buddy who lives on the pages you visit and keeps your notes. Choose Thunder the storm-cloud puppy, Mochi the cat or Pip the frog in the toolbar popup. All three stages of `docs/2026-12-25-thunder-design.md`.
+A pixel art buddy who lives on the pages you visit and keeps your notes. Choose Thunder the storm-cloud puppy, Mochi the cat or Pip the frog in the toolbar popup. He also takes screenshots, keeps a backpack of pages, text and links, times your focus and helps you read.
+
+![The quick menu, the backpack and reading mode](docs/companion-preview.png)
 
 ## Reminders, focus and time of day
 - **Reminders:** in any note or checklist item, write `@` and a time, then what to do: `@3pm call Sam`, `@15:00 call Sam`, `@tomorrow 9am bins`, `@in 20 min stretch`. A time without am or pm uses the 24-hour clock. The notepad shows the day and time it understood.
@@ -22,19 +24,32 @@ Your notes are safe if you update in place: replace the files inside the folder 
 ## Try it
 | Do this | He does this |
 |---|---|
-| Click him, or press Alt+Shift+N | Opens or hides the notepad |
-| Type in the notepad | Thinks; has an idea after a long burst |
-| Hide the notepad | Works on his computer for 10 seconds |
+| Click him | Opens the quick menu |
+| Double-click | Takes a screenshot |
+| Triple-click | Copies the page's address |
+| Press and hold | Opens the tools menu |
+| Right-click | Opens the pet menu (Shift + right-click gives Chrome's own) |
+| Shift + click, or Alt+Shift+J | Opens or hides the notepad |
+| Alt + click | Reading mode |
+| Drag and put down gently | Stays there. Near a side he hides and peeks |
+| Drag and throw | Falls, lands on whatever is below and wanders |
+| Drop selected text or a link on him | Saves it to the backpack |
 | Stroke him side to side | Hearts |
-| Rush the cursor at him | Startles, with a tiny rain cloud |
-| Drag and throw him | Dangles, falls, lands on whatever is below |
 | Leave everything alone for a minute | Yawns and sleeps |
-| Toolbar button, then **Show the time** | Waves the hourly banner now |
 
-Notes live only in this Chrome profile. Removing the extension deletes them, so use **All notes > Export all** first.
+More shortcuts: Alt+Shift+K command center, Alt+Shift+S screenshot, Alt+Shift+H show or hide. Change them at `chrome://extensions/shortcuts`. Every gesture can be changed or switched off in **Settings**.
+
+If a shortcut shows "Not set" after an update, choose **Change shortcuts** in Settings and type it in once.
+
+## Privacy
+Everything stays in this Chrome profile. Nothing is sent anywhere, with two exceptions you start yourself: **Define** opens Wiktionary and **Translate** opens Google Translate with the text you selected. Permissions and their reasons are in `docs/COMPANION-CHECKLIST.md`.
+
+Notes live only in this Chrome profile. Removing the extension deletes them, so use **All notes > Export all** first. That covers notes only: download any pictures you want to keep from the backpack.
 
 ## Work on it
 - `npm test` runs the logic tests. `npm run test:browser` needs Playwright and its Chromium.
 - `npm run draw` redraws the sprites (Python with Pillow).
-- `extension/src/brain.js` decides what he does, `content.js` puts him on the page, `background.js` keeps him in one tab.
+- `extension/src/brain.js` decides what he does, `content.js` puts him on the page, `background.js` keeps him in one tab and is the only part that saves pictures.
+- `extension/src/actions.js` lists everything he can do. Menus, gestures, shortcuts and the command center all read it, and `content.js` or `panel/` carries it out.
+- `extension/panel/` holds the screens with private things. They run as extension pages, so websites cannot read them.
 - A character is a folder in `extension/characters` with `sheet.png` and `pack.json`, listed in `index.json`. New ones need no code unless they bring a new signature prop.

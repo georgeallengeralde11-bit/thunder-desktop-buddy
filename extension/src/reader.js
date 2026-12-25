@@ -21,7 +21,7 @@
     const css = () => {
       const paper = PAPERS[how.paper], m = `html[data-thunder-reading] [${MAIN}]`;
       return `html[data-thunder-reading] [${AWAY}]{display:none!important}
-        ${m}{zoom:${how.size};max-width:min(100%,46em)!important;margin-inline:auto!important;float:none!important}
+        ${m}{zoom:${how.size};box-sizing:border-box!important;max-width:min(100%,44em)!important;margin-inline:auto!important;padding-inline:28px!important;float:none!important}
         ${m} :is(p,li,dd,blockquote){line-height:${how.line}!important}
         ${paper ? `html[data-thunder-reading],html[data-thunder-reading] body{background:${paper[0]}!important} ${m},${m} :not(img,picture,svg,svg *,video,canvas){color:${paper[1]}!important;background-color:${paper[0]}!important;text-shadow:none!important} ${m} a,${m} a *{color:${paper[2]}!important}` : ''}`;
     };

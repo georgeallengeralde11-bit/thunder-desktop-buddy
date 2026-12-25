@@ -146,3 +146,8 @@ Exact frame counts, walking speed, ledge size limits, wording of small messages,
 
 ## Revisit later
 Sync between computers, user-made characters, sound, Firefox, and publishing to the Chrome Web Store.
+
+## Changed in 1.0.0
+- Clicking opens a menu; the notepad moved to Shift + click and Alt+Shift+J. Chrome keeps Alt+Shift+N for tab groups, so the old shortcut was never assigned.
+- Put down gently he stays; only a throw makes him fall. "Fall and wander" in Settings brings back the old behaviour.
+- What was built, partly built and left out: `COMPANION-CHECKLIST.md`.
