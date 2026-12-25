@@ -8,7 +8,7 @@
   };
   // [activity, weight, shortest, longest]. Walks and climbs normally end when he arrives.
   const RANDOM = [
-    ['walk', 4, 15000, 15000], ['climb', 4, 30000, 30000], ['sit', 2, 6000, 12000],
+    ['walk', 4, 90000, 90000], ['climb', 4, 90000, 90000], ['sit', 2, 6000, 12000],
     ['sniff', 2, 2500, 4000], ['signature', 2, 2800, 2800], ['dance', 1, 3000, 5000], ['coffee', 5, 6000, 9000],
   ];
   const MOVING = new Set(['walk', 'climb', 'dance']);

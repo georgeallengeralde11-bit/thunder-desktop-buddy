@@ -43,7 +43,7 @@
   let pointer = { x: -999, y: -999, t: 0 }, lastStartle = -1e9;
   let drag = null, stroke = { turns: [], from: 0, dir: 0 };
   let focus = null, night = false, unseen = 0, card = null, cardReady = false, planned = false;
-  let frame = null, frameReady = false, frameBlocked = false, faded = false, fadeCheck = 0, hour = null, hourCheck = 0;
+  let frame = null, frameReady = false, frameBlocked = false, faded = false, fadeCheck = 0, typedAt = -1e9, movedAway = -1e9, hour = null, hourCheck = 0;
 
   const send = (type, data) => brain.send(type, clock(), data);
   const floorBox = () => ({ left: 0, right: view().width, top: view().height });
@@ -136,10 +136,11 @@
     const editable = el && el !== host && (el.isContentEditable || el.matches?.('textarea,input:not([type=button],[type=submit],[type=checkbox],[type=radio],[type=range])'));
     const f = editable && el.getBoundingClientRect();
     const over = !!f && !drag && body.x + 44 > f.left && body.x - 44 < f.right && body.y > f.top && body.y - 100 < f.bottom;
-    if (over && !faded && support && !still() && doing !== 'notepad' && doing !== 'think') {
+    // Many sites focus a search box on load, so move only for real typing.
+    if (over && now - typedAt < 1500 && now - movedAway > 5000 && support && !still() && doing !== 'notepad' && doing !== 'think') {
       const room = view().width;
       const x = f.right + 70 < room ? f.right + 70 : f.left - 70 > 0 ? f.left - 70 : null;
-      if (x !== null) { send('start', { activity: 'walk' }); doing = 'walk'; since = now; goal = { x }; }
+      if (x !== null) { send('start', { activity: 'walk' }); doing = 'walk'; since = now; goal = { x }; movedAway = now; }
     }
     if (over !== faded) buddyEl.classList.toggle('faded', (faded = over));
   }
@@ -329,6 +330,7 @@
     pointer = { x: e.clientX, y: e.clientY, t: now };
   }, { capture: true });
   for (const type of ['keydown', 'pointerdown', 'wheel']) listen(window, type, (e) => { if (e.isTrusted && shown) send('input'); }, { capture: true });
+  listen(window, 'keydown', (e) => { if (e.isTrusted) typedAt = clock(); }, { capture: true });
   listen(document.documentElement, 'pointerleave', () => { pointer = { x: -999, y: -999, t: 0 }; });
   listen(window, 'scroll', () => { ledgesStale = true; if (shown && support !== 'floor') wake(); }, { capture: true });
   listen(window, 'resize', () => { ledgesStale = true; if (notepadOpen()) placeNotepad(); });

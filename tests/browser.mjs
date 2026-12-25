@@ -70,7 +70,7 @@ while (!(await sw.evaluate(() => chrome.storage.local.get('state'))).state) awai
 
 let failed = 0, index = 0;
 // SHARD=1/4 runs the first quarter. Every check sets up what it needs, so parts can run side by side.
-const [part, parts] = (process.env.SHARD ?? '1/1').split('/').map(Number), TOTAL = 35;
+const [part, parts] = (process.env.SHARD ?? '1/1').split('/').map(Number), TOTAL = 36;
 const only = process.env.ONLY;
 async function check(name, fn) {
   if (Math.floor((index++ * parts) / TOTAL) !== part - 1 || (only && !name.includes(only))) return;
@@ -186,7 +186,7 @@ await check('petting and startling', async () => {
 await check('moves away from the box you are typing in, and never blocks it', async () => {
   const [page, t] = await fresh();
   await page.evaluate(() => { const f = document.querySelector('#field'); f.style.cssText = 'position:fixed;bottom:0;left:60%;width:30%;height:90px;margin:0'; });
-  await t('Thunder.buddy.body.x=innerWidth*0.75'); await page.mouse.click(750, 760); await page.keyboard.type('hello');
+  await t('Thunder.buddy.body.x=innerWidth*0.75'); await wait(250); await page.mouse.click(750, 760); await page.keyboard.type('hello');
   await t.until((l) => !l.faded && (l.x < 690 || l.x > 1110), 12000, 'clear of the field'); assert.equal(await page.locator('#field').inputValue(), 'hello');
 });
 await check('climbing across a focused text box does not leave him hanging in the air', async () => {
@@ -194,6 +194,12 @@ await check('climbing across a focused text box does not leave him hanging in th
   await page.evaluate(() => { const f = document.querySelector('#field'); f.style.cssText = 'position:fixed;top:560px;left:10%;width:80%;height:50px;margin:0'; f.focus(); });
   await t.send('start', { activity: 'climb' }); await t.until((l) => l.rope, 25000, 'rope'); await t.until((l) => l.faded, 8000, 'crossing the box');
   await t.until((l) => l.doing === 'sit' && l.support && l.support !== 'floor', 12000, 'reached the ledge');
+});
+await check('a box that is focused but not typed in does not send him away', async () => {
+  const [page, t] = await fresh();
+  await page.evaluate(() => { const f = document.querySelector('#field'); f.style.cssText = 'position:fixed;bottom:0;left:60%;width:30%;height:90px;margin:0'; f.focus(); });
+  await t('Thunder.buddy.body.x=innerWidth*0.75'); await t.until((l) => l.faded); await wait(1000); const l = await t.look(); assert.equal(l.doing, 'idle'); assert.ok(Math.abs(l.x - 900) < 2);
+  await page.keyboard.type('hi'); await t.until((l) => l.doing === 'walk'); await t.until((l) => !l.faded, 8000);
 });
 await check('never stands where the banner would be cut off by the top of the window', async () => {
   const [page, t] = await fresh();
