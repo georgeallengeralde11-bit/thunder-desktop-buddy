@@ -4,6 +4,8 @@
   const A = (id, label, icon, about, words = '') => ({ id, label, icon, about, words });
   T.ACTIONS = [
     A('screenshot', 'Screenshot', 'camera', 'Capture the visible part of this page', 'take capture photo picture'),
+    A('screenshot-page', 'Whole page', 'tall', 'A screenshot from the top of the page to the bottom', 'full page screenshot capture scrolling long'),
+    A('screenshot-area', 'Part of page', 'crop', 'Draw a box and take a picture of that', 'screenshot area region crop selection capture'),
     A('open-notes', 'Notes', 'note', 'Open or hide the notepad', 'open notes write'),
     A('save-page', 'Save page', 'save', 'Put this page in the backpack', 'reading list bookmark'),
     A('copy-url', 'Copy URL', 'link', 'Copy this page\'s address', 'copy url address link'),
@@ -12,7 +14,7 @@
     A('reading-mode', 'Reading', 'book', 'Bigger text, fewer distractions', 'reading mode comfort'),
     A('page-outline', 'Outline', 'list', 'Jump to a heading on this page', 'page outline navigator headings'),
     A('settings', 'Settings', 'gear', 'Looks, gestures and behaviour', 'pet settings options customize'),
-    A('command-center', 'Commands', 'command', 'Search everything your buddy can do', 'palette'),
+    A('command-center', 'Search', 'command', 'Find actions, tabs, notes and saved things, or do a sum', 'command center palette search find'),
     A('calculator', 'Calculator', 'calc', 'Quick sums', 'math arithmetic'),
     A('text-tools', 'Text tools', 'text', 'Count, change case and tidy text', 'word character count uppercase lowercase whitespace'),
     A('qr-code', 'QR code', 'qr', 'Make a QR code for this page', 'share phone'),
@@ -23,6 +25,7 @@
     A('wardrobe', 'Wardrobe', 'star', 'Hats, clothes, glasses and more', 'dress outfit costume wear hat clothes accessories customize'),
     A('photo', 'Photo booth', 'photo', 'Take a picture of your buddy', 'pet photo mode'),
     A('achievements', 'Rewards', 'gift', 'Daily tasks, achievements and presents', 'achievements level experience xp collectibles tasks quests stamps unlock'),
+    A('guide', 'Guide', 'info', 'Everything your buddy can do, and what is new', 'help how to new tips tutorial'),
     A('scroll-top', 'Scroll to top', 'up', 'Go to the start of the page', 'scroll to top'),
     A('scroll-bottom', 'Scroll to bottom', 'down', 'Go to the end of the page', 'scroll to bottom'),
     A('show-pet', 'Show pet', 'eye', 'Bring your buddy back', 'show pet'),
@@ -47,7 +50,7 @@
   T.action = (id) => T.ACTIONS.find((a) => a.id === id);
   T.MENUS = {
     menu: ['screenshot', 'open-notes', 'save-page', 'copy-url', 'toggle-timer', 'open-backpack', 'reading-mode', 'page-outline', 'settings'],
-    'tools-menu': ['command-center', 'calculator', 'text-tools', 'qr-code', 'page-info', 'inspect-element', 'tabs', 'timer', 'photo'],
+    'tools-menu': ['command-center', 'screenshot-page', 'screenshot-area', 'calculator', 'text-tools', 'qr-code', 'page-info', 'inspect-element', 'tabs', 'timer', 'photo', 'guide'],
     'tricks-menu': ['wave', 'flip', 'ball', 'sing', 'snack', 'exercise', 'peekaboo', 'dance', 'signature'],
     'games-menu': ['game-catch', 'game-hide', 'game-copy', 'game-rps', 'game-oxo', 'achievements'],
     'pet-menu': ['games-menu', 'wardrobe', 'tricks-menu', 'pat', 'show-time', 'come-down', 'achievements', 'hide-here', 'hide-pet'],

@@ -32,11 +32,18 @@
       const ok = T.standable(box, view) && (named || looksSolid(el));
       found.set(el, ok ? { el, box } : null);
     };
+    // On a long page, start near what is on screen: things further down the code are mostly further down the page.
     const named = doc.querySelectorAll(NAMED);
-    for (let i = 0; i < named.length && i < MAX_NAMED; i++) consider(named[i], true);
+    let from = 0;
+    if (named.length > MAX_NAMED) {
+      let to = named.length;
+      while (from < to) { const mid = (from + to) >> 1; if (named[mid].getBoundingClientRect().bottom < 0) from = mid + 1; else to = mid; }
+      from = Math.max(0, from - 40);
+    }
+    for (let i = from; i < named.length && i < from + MAX_NAMED; i++) consider(named[i], true);
     for (let c = 0; c < COLUMNS; c++) for (let r = 0; r < ROWS; r++) {
       let el = doc.elementFromPoint(((c + 0.5) / COLUMNS) * view.width, ((r + 0.5) / ROWS) * view.height);
-      for (let up = 0; el && el !== doc.body && el !== doc.documentElement && up < MAX_PARENTS; up++, el = el.parentElement) consider(el, false);
+      for (let up = 0; el && el !== doc.body && el !== doc.documentElement && up < MAX_PARENTS; up++, el = el.parentElement) consider(el, el.matches(NAMED));
     }
     // Keep only ledges whose top edge is really visible, not covered or clipped.
     return [...found.values()].filter((l) => {

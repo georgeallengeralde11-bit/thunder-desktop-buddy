@@ -1,4 +1,4 @@
-importScripts('defaults.js', 'clock.js', 'reminders.js', 'notes-store.js', 'backpack-store.js', 'shots.js', 'pomodoro.js', 'progress.js', 'lines.js', 'chat.js');
+importScripts('defaults.js', 'clock.js', 'reminders.js', 'notes-store.js', 'backpack-store.js', 'shots.js', 'pomodoro.js', 'progress.js', 'backup.js', 'lines.js', 'chat.js');
 const NORMAL = { windowTypes: ['normal'] };
 const local = chrome.storage.local;
 
@@ -102,7 +102,7 @@ async function isActive(tab) {
 }
 const tell = (tabId, message) => chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(() => null);
 const backpack = Thunder.createBackpack(local), notes = Thunder.createNotesStore(local);
-const PRIVATE = new Set(['shot', 'shot-save', 'shot-remove']);
+const PRIVATE = new Set(['shot', 'shot-save', 'shot-remove', 'restore', 'restore-shot']);
 const changeSettings = (change) => inTurn(async () => { await local.set({ settings: { ...await getSettings(), ...change } }); });
 const award = (what) => inTurn(async () => {
   const { progress, news, gifts, big } = Thunder.award((await local.get('progress')).progress, what);
@@ -149,6 +149,25 @@ async function tellActive() {
   if (left) tell(left.id, { type: 'active', on: false });
 }
 
+// Chrome allows two pictures of a tab a second, so quick ones wait their turn.
+const MAX_TALL = 32000, rolls = new Map();
+let lastLook = 0, looking = Promise.resolve();
+const lookAt = (tabId) => (looking = looking.catch(() => {}).then(async () => {
+  await new Promise((done) => setTimeout(done, Math.max(0, lastLook + 520 - Date.now())));
+  const tab = await chrome.tabs.get(tabId);
+  if (!tab.active) throw new Error('This tab is no longer in front.');
+  lastLook = Date.now();
+  return { tab, url: await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' }) };
+}));
+async function keepShot(tab, blob, url) {
+  const name = Thunder.shotName(new Date()), { shotPreview } = await getSettings();
+  const { item } = await backpack.add({ kind: 'shot', title: tab.title || name, url: tab.url, name, thumb: await Thunder.thumbnail(blob) });
+  await Thunder.shots.put(item.id, blob);
+  if (!shotPreview) await chrome.downloads.download({ url: url ?? await Thunder.toDataUrl(blob), filename: name, saveAs: false });
+  award('screenshot');
+  return { ok: true, id: item.id, preview: shotPreview };
+}
+
 const handlers = {
   async hello(_, sender) {
     await locked;
@@ -158,7 +177,16 @@ const handlers = {
   'claim-hour': ({ key }) => changeState((s) => s.lastAnnouncedHour !== key && !!(s.lastAnnouncedHour = key)),
   'claim-greeting': ({ key }) => changeState((s) => s.lastGreeting !== key && !!(s.lastGreeting = key)),
   // Where a page forbids our frames, or there is no page, the same screens open in a small window.
-  'open-window': ({ view } = {}) => chrome.windows.create({ url: /^[a-z-]+(\/[\w-]+)?$/.test(view ?? '') ? `panel/panel.html#${view}` : 'notepad/notepad.html', type: 'popup', width: 430, height: 620 }).then(() => true),
+  'open-window': ({ view } = {}) => inTurn(async () => {
+    const [file, hash] = /^[a-z-]+(\/[\w-]+)?$/.test(view ?? '') ? ['panel/panel.html', `#${view}`] : ['notepad/notepad.html', ''];
+    // One that is already open is brought forward. (getURL gives a changing address for these files.)
+    const home = `chrome-extension://${chrome.runtime.id}/${file}`;
+    const wide = new Set((await chrome.windows.getAll({ windowTypes: ['popup'] })).map((w) => w.id));
+    const open = (await chrome.runtime.getContexts({ contextTypes: ['TAB'] })).find((c) => wide.has(c.windowId) && c.frameId === 0 && c.documentUrl.startsWith(home));
+    if (!open) return void await chrome.windows.create({ url: file + hash, type: 'popup', width: 430, height: 620 });
+    if (hash) await chrome.tabs.update(open.tabId, { url: home + hash });
+    await chrome.windows.update(open.windowId, { focused: true });
+  }).then(() => true),
   'set-enabled': ({ on }) => changeSettings({ enabled: on }),
   'hide-site': (_, sender) => inTurn(async () => {
     const settings = await getSettings(), site = new URL(sender.tab.url).hostname;
@@ -190,17 +218,30 @@ const handlers = {
     });
     return getFocus();
   },
-  capture: async (_, sender) => {
-    const tab = await chrome.tabs.get(sender.tab.id);
-    if (!tab.active) throw new Error('This tab is no longer in front.');
-    const url = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
-    const blob = await Thunder.fromDataUrl(url), name = Thunder.shotName(new Date()), { shotPreview } = await getSettings();
-    const { item } = await backpack.add({ kind: 'shot', title: tab.title || name, url: tab.url, name, thumb: await Thunder.thumbnail(blob) });
-    await Thunder.shots.put(item.id, blob);
-    if (!shotPreview) await chrome.downloads.download({ url, filename: name, saveAs: false });
-    award('screenshot');
-    return { ok: true, id: item.id, preview: shotPreview };
+  // The visible part, or only the box the person drew on it.
+  capture: async ({ box, width } = {}, sender) => {
+    const { tab, url } = await lookAt(sender.tab.id);
+    if (!box) return keepShot(tab, await Thunder.fromDataUrl(url), url);
+    const picture = await createImageBitmap(await Thunder.fromDataUrl(url)), k = picture.width / width, canvas = new OffscreenCanvas(Math.max(1, Math.round(box.w * k)), Math.max(1, Math.round(box.h * k)));
+    canvas.getContext('2d').drawImage(picture, -Math.round(box.x * k), -Math.round(box.y * k));
+    return keepShot(tab, await canvas.convertToBlob());
   },
+  // The whole page, one screen at a time. box: the part of the window that scrolls. at: how far down this screen is.
+  'capture-part': async ({ first, last, box, width, at, height }, sender) => {
+    const id = sender.tab.id;
+    try {
+      const { tab, url } = await lookAt(id), picture = await createImageBitmap(await Thunder.fromDataUrl(url)), k = picture.width / width;
+      if (first) rolls.set(id, { tab, canvas: new OffscreenCanvas(Math.round(box.w * k), Math.min(MAX_TALL, Math.round(height * k))) });
+      const roll = rolls.get(id);
+      if (!roll) throw new Error('The picture was interrupted. Try again.');
+      roll.canvas.getContext('2d').drawImage(picture, Math.round(box.x * k), Math.round(box.y * k), Math.round(box.w * k), Math.round(box.h * k), 0, Math.round(at * k), Math.round(box.w * k), Math.round(box.h * k));
+      picture.close();
+      if (!last) return { ok: true };
+      rolls.delete(id);
+      return await keepShot(roll.tab, await roll.canvas.convertToBlob());
+    } catch (e) { rolls.delete(id); throw e; }
+  },
+  'capture-stop': (_, sender) => { rolls.delete(sender.tab.id); },
   // Goes to the note already linked to this page, or a new one.
   'add-note': async ({ text }, sender) => {
     const { url, title } = sender.tab, words = String(text).slice(0, 20000), old = (await notes.list()).find((n) => n.url === url);
@@ -229,6 +270,10 @@ const handlers = {
     await Thunder.shots.put(id, blob); await backpack.update(id, { thumb: await Thunder.thumbnail(blob) });
     return { ok: true };
   },
+  // The panel has already checked the file.
+  restore: ({ data }) => inTurn(async () => { await local.set(Thunder.mergeBackup(await local.get(null), data)); }).then(schedule).then(() => ({ ok: true })),
+  'restore-shot': async ({ id, data }) => { await Thunder.shots.put(id, await Thunder.fromDataUrl(data)); return { ok: true }; },
+  'claim-news': () => inTurn(async () => { const { whatsNew } = await local.get('whatsNew'); if (whatsNew) await local.remove('whatsNew'); return !!whatsNew; }),
   'shot-remove': async ({ id }) => { await backpack.remove(id); await Thunder.shots.remove(id); return { ok: true }; },
   // Things dragged or selected by the person. The page's own address comes from Chrome, not the page.
   save: async ({ kind, text, url, title }, sender) => {
@@ -281,8 +326,9 @@ chrome.commands.onCommand.addListener(async (command) => {
   else notify('blocked', 'No screenshot taken', 'Your buddy is not on this page. Chrome keeps extensions off some pages, and you may have hidden it.');
 });
 
-chrome.runtime.onInstalled.addListener(async ({ reason }) => {
-  if (reason === 'install') await changeState((s) => { s.lastAnnouncedHour = Thunder.hourKey(new Date()); });
+chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {
+  if (reason === 'install') { await changeState((s) => { s.lastAnnouncedHour = Thunder.hourKey(new Date()); }); chrome.tabs.create({ url: 'welcome/welcome.html' }); }
+  if (reason === 'update' && previousVersion !== chrome.runtime.getManifest().version) await local.set({ whatsNew: true });
   // Tabs that were already open do not get content scripts by themselves.
   const files = chrome.runtime.getManifest().content_scripts[0].js;
   for (const tab of await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] })) {

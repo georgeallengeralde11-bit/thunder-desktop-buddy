@@ -8,13 +8,16 @@ Every "Done" item has a check in `tests/` that passes. Version 1.0.0.
 | Gestures | Click, double, triple, press and hold, right-click, Shift + click, Alt + click, touch. Each can be changed or switched off |
 | Place | Put down gently he stays, on every page and after a restart. Edges and corners hold him; at the sides he hides and peeks. Thrown, he falls and wanders as before |
 | Menus | Quick, tools and pet menus with keyboard control; always inside the window |
-| Screenshots | Visible part of the page, dated file name, preview option, pen, highlighter, arrow, text, crop, undo, redo |
+| Screenshots | Visible part, whole page or a drawn box, dated file name, preview option, pen, highlighter, arrow, text, crop, undo, redo |
 | Backpack | Pictures, notes, reading list, text, links; search, collections, notes on pages, read marks, favourites |
 | Tools | Calculator, text tools, QR codes, focus timer with breaks, notes linked to a page |
 | Page help | Outline, page info, inspector, reading mode, selected-text bar, reading progress, link preview, return to where you stopped |
 | Personality | Six personalities, moods with cooldowns, greetings, sounds, nine hats, size, visibility, dark colours |
 | Rewards | Points, levels, eight achievements, ten things to find, photo booth |
 | Commands and tabs | Command center, tab switcher, duplicates, grouping, saved sets, recently closed, page reminders |
+| Everyday | One search for actions, tabs, notes, saved things and sums; backup and restore; guide; welcome page |
+
+Tried on real websites on 25 December 2026: pypi.org, nodejs.org, rubygems.org, nuget.org, code.claude.com, packagist.org, hex.pm, jsr.io (its bot check only), pub.dev, bitbucket.org, maven.google.com.
 
 ## Partly done
 | Item | State |
@@ -27,8 +30,7 @@ Every "Done" item has a check in `tests/` that passes. Version 1.0.0.
 ## Not built
 | Item | Why |
 |---|---|
-| Full-page screenshots | Named as a separate enhancement in the brief |
-| Video controls, mini games | Optional in the brief; left out to keep the extension light |
+| Video controls | Optional in the brief; left out to keep the extension light |
 | AI features | Optional in the brief; would send page text to an outside service |
 
 ## Permissions

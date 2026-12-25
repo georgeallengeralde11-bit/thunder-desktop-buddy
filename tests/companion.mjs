@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { URL_, ctx, sw, extId, wait, fresh, notepad, shot, center, stored, check, openPad, set, plan, finish } from './harness.mjs';
-plan(54);
+plan(61);
 
 const panel = async (page) => {
   for (let i = 0; i < 60; i++) { const f = page.frames().find((x) => x.url().includes('panel.html')); if (f && await f.locator('body[data-ready]').count().catch(() => 0)) return f; await wait(100); }
@@ -93,7 +93,7 @@ await check('command center: search, keyboard, recents', async () => {
   const [page, t] = await fresh(); await t('Thunder.buddy.run("command-center")'); let p = await panel(page); await wait(200); await shot(page, 'commands');
   await page.keyboard.type('scroll to bottom'); assert.equal(await p.locator('.cmd').first().getAttribute('data-id'), 'scroll-bottom'); await page.keyboard.press('Enter'); await t.until((l) => !l.panel);
   await page.waitForFunction(() => scrollY > 300); assert.equal((await stored()).recent[0], 'scroll-bottom');
-  await t('Thunder.buddy.run("command-center")'); p = await panel(page); await page.keyboard.type('qqq'); await page.keyboard.press('Enter'); await p.getByText('No command matches that.').first().waitFor();
+  await t('Thunder.buddy.run("command-center")'); p = await panel(page); await page.keyboard.type('qqq'); await page.keyboard.press('Enter'); await p.getByText('Nothing matches that.').first().waitFor();
 });
 await check('shortcuts show, hide and never lose him; restricted pages explain themselves', async () => {
   const [page, t] = await fresh(); await sw.evaluate(() => changeSettings({ enabled: false })); await t.until((l) => !l.shown); await sw.evaluate(() => changeSettings({ enabled: true })); await t.until((l) => l.shown);
@@ -231,7 +231,7 @@ await check('Chrome\'s own pages: commands explain, nothing breaks', async () =>
 await check('no errors, one copy of everything, quiet when idle, nothing sent anywhere', async () => {
   const seen = [], page = await ctx.newPage(); page.on('pageerror', (e) => seen.push(e.message)); page.on('console', (m) => m.type() === 'error' && seen.push(`${m.text()} ${m.location().url}`)); const asked = []; ctx.on('request', (r) => { if (!r.url().startsWith(URL_) && /^https?:/.test(r.url())) asked.push(r.url()); });
   await page.close(); const [p, t] = await fresh('/article?clean'); p.on('pageerror', (e) => seen.push(e.message)); p.on('console', (m) => m.type() === 'error' && seen.push(`${m.text()} ${m.location().url}`));
-  for (const id of ['menu', 'tools-menu', 'pet-menu', 'page-outline', 'page-info', 'inspect-element', 'inspect-element', 'reading-mode', 'reading-mode', 'save-page', 'screenshot', 'open-notes', 'open-notes', 'open-backpack', 'settings', 'calculator', 'text-tools', 'qr-code', 'tabs', 'timer', 'wardrobe', 'photo', 'achievements', 'command-center', 'scroll-bottom', 'scroll-top', 'show-time', 'pat', 'tricks-menu', 'wave', 'flip', 'ball', 'sing', 'snack', 'exercise', 'peekaboo', 'dance', 'signature', 'games-menu', 'game-catch', 'game-hide', 'game-copy', 'game-rps', 'game-oxo', 'come-down']) { await t(`Thunder.buddy.run(${JSON.stringify(id)})`); await wait(60); }
+  for (const id of ['menu', 'tools-menu', 'pet-menu', 'page-outline', 'page-info', 'inspect-element', 'inspect-element', 'reading-mode', 'reading-mode', 'save-page', 'screenshot', 'open-notes', 'open-notes', 'open-backpack', 'settings', 'calculator', 'text-tools', 'qr-code', 'tabs', 'timer', 'wardrobe', 'photo', 'achievements', 'guide', 'command-center', 'scroll-bottom', 'scroll-top', 'show-time', 'pat', 'tricks-menu', 'wave', 'flip', 'ball', 'sing', 'snack', 'exercise', 'peekaboo', 'dance', 'signature', 'games-menu', 'game-catch', 'game-hide', 'game-copy', 'game-rps', 'game-oxo', 'come-down']) { await t(`Thunder.buddy.run(${JSON.stringify(id)})`); await wait(60); }
   await wait(600); assert.deepEqual(seen, []); assert.deepEqual(asked, []); assert.equal(await p.evaluate(() => [...document.documentElement.children].filter((e) => !['HEAD', 'BODY'].includes(e.tagName)).length), 1); assert.ok(await t('Thunder.buddy.root.querySelectorAll("iframe").length') <= 2);
 });
 await check('touch: tap opens the menu, holding opens tools, dragging moves him', async () => {
@@ -382,5 +382,49 @@ await check('he waits while you are busy or focusing, without using up the line,
 await check('"Say something" works from the command center, and one of each kind is dealt once', async () => {
   const [page, t] = await fresh(); await sw.evaluate(() => chrome.storage.local.remove('chat')); await t('Thunder.buddy.run("command-center")'); await panel(page); await page.keyboard.type('motivation'); await page.keyboard.press('Enter'); await t.until((l) => l.says && !l.panel, 4000);
   const said = new Set([(await t.look()).says]); for (let i = 0; i < 25; i++) { await t('Thunder.buddy.ui.hush()'); await t('Thunder.buddy.run("talk")'); said.add((await t.look()).says); } assert.equal(said.size, 26);
+});
+// --- Bigger pictures, search, backup, welcome ---
+const pixels = (id, points) => sw.evaluate(async ([id, points]) => { const b = await createImageBitmap(await Thunder.shots.get(id)), c = new OffscreenCanvas(b.width, b.height), g = c.getContext('2d'); g.drawImage(b, 0, 0); return { w: b.width, h: b.height, at: points.map(([x, y]) => [...g.getImageData(x, y, 1, 1).data.slice(0, 3)].join()) }; }, [id, points]);
+const band = (i) => [i * 20, 200 - i * 15, 90].join();
+await check('whole page: one tall picture, bars only once, page put back; Escape stops', async () => {
+  await clearItems(); const [page, t] = await fresh('/tall'); await page.evaluate(() => scrollTo(0, 500)); const before = await page.evaluate(() => document.documentElement.outerHTML.replace(/<thunder.*|<div style="all.*/s, ''));
+  void t('Thunder.buddy.run("screenshot-page")').catch(() => {}); await t.until((l) => l.says?.startsWith('Taking the whole page')); await shot(page, 'whole-page'); await t.until((l) => l.says?.startsWith('Screenshot saved'), 12000);
+  const [item] = await items('shot'), p = await pixels(item.id, [...Array.from({ length: 10 }, (_, i) => [600, 40 + i * 300 + 150]), [600, 10], [600, 810], [5, 70], [5, 870], [1150, 750]]);
+  assert.deepEqual([p.w, p.h], [1200, 3040]); assert.deepEqual(p.at.slice(0, 10), Array.from({ length: 10 }, (_, i) => band(i))); assert.equal(p.at[10], '255,0,255'); assert.equal(p.at[11], band(2)); assert.equal(p.at[12], '255,255,0'); assert.equal(p.at[13], band(2)); assert.equal(p.at[14], band(2), 'no chat button');
+  assert.equal(await page.evaluate(() => scrollY), 500); assert.equal(await page.evaluate(() => document.documentElement.outerHTML.replace(/<thunder.*|<div style="all.*/s, '')), before);
+  void t('Thunder.buddy.run("screenshot-page")').catch(() => {}); await t.until((l) => l.says?.startsWith('Taking the whole page: 2')); await page.keyboard.press('Escape'); await t.until((l) => l.says?.startsWith('Stopped')); assert.equal((await items('shot')).length, 1); assert.equal(await page.evaluate(() => scrollY), 500);
+});
+await check('whole page where only a box scrolls, and a box drawn by hand', async () => {
+  await clearItems(); const [page, t] = await fresh('/app'); await t('Thunder.buddy.run("screenshot-page")'); let [item] = await items('shot'), p = await pixels(item.id, [[300, 150], [300, 2850]]); assert.equal(p.h, 3000); assert.ok(p.w <= 1000 && p.w > 970); assert.deepEqual(p.at, [band(0), band(9)]);
+  await clearItems(); void t('Thunder.buddy.run("screenshot-area")').catch(() => {}); await wait(300); await page.mouse.move(150, 250); await page.mouse.down(); await page.mouse.move(400, 350, { steps: 4 }); await shot(page, 'pick-area'); await page.mouse.up(); for (let i = 0; i < 50 && !(await items('shot')).length; i++) await wait(100);
+  [item] = await items('shot'); p = await pixels(item.id, [[10, 10], [100, 20], [100, 80]]); assert.deepEqual([p.w, p.h], [250, 100]); assert.deepEqual(p.at, ['34,68,102', band(0), band(1)]);
+  void t('Thunder.buddy.run("screenshot-area")').catch(() => {}); await wait(200); await page.keyboard.press('Escape'); await wait(200); assert.equal((await items('shot')).length, 1);
+});
+await check('search finds sums, tabs, notes and saved things, and opens them', async () => {
+  await clearItems(); await sw.evaluate(async () => { const n = await notes.create(); await notes.save({ ...n, title: 'Zebra plans', body: 'Stripes to buy' }); await backpack.add({ kind: 'snippet', text: 'zebra crossing rules' }); });
+  await fresh('/article?zebra'); const [page, t] = await fresh(); await t('Thunder.buddy.run("command-center")'); const p = await panel(page); await p.locator('.cmd').first().waitFor();
+  await page.keyboard.type('12*7'); await p.getByText('= 84').waitFor(); await p.getByLabel('Search commands').fill('zebra'); await p.locator('[data-id=note]').waitFor(); assert.deepEqual(await p.locator('.cmd').evaluateAll((l) => l.map((e) => e.dataset.id)), ['tab', 'note', 'snippet']); await shot(page, 'search');
+  await p.locator('[data-id=note]').click(); const pad = await notepad(page); await pad.waitForFunction(() => document.querySelector('#body').value === 'Stripes to buy'); await t.until((l) => !l.panel && l.notepad);
+  await t('Thunder.buddy.run("command-center")'); const q = await panel(page); await q.getByLabel('Search commands').fill('zebra'); await q.locator('[data-id=tab]').click(); await wait(300); assert.ok(await sw.evaluate(async () => (await chrome.tabs.query({ active: true })).some((x) => x.url?.endsWith('?zebra'))));
+});
+await check('backup: everything into one file, and back again after it was all lost', async () => {
+  await clearItems(); const [page, t] = await fresh('/tall'); await t('Thunder.buddy.run("screenshot")'); await sw.evaluate(async () => { const n = await notes.create(); await notes.save({ ...n, title: 'Keep me', body: 'Precious' }); await backpack.add({ kind: 'link', url: 'https://example.com/a', title: 'A link' }); await chrome.storage.local.set({ progress: { ...Thunder.today({ xp: 640 }), done: ['pats20'] } }); await changeSettings({ characterId: 'mochi', chats: false }); });
+  const p = await own('settings'), had = await stored(); const [file] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Save a backup' }).click()]); assert.match(file.suggestedFilename(), /^Thunder backup \d{4}-\d\d-\d\d\.json$/); const path = await file.path(), id = (await items('shot'))[0].id;
+  await sw.evaluate(async (id) => { await chrome.storage.local.clear(); await Thunder.shots.remove(id); const n = await notes.create(); await notes.save({ ...n, title: 'Written since' }); }, id); await wait(300);
+  const bad = p.waitForEvent('filechooser'); await p.getByRole('button', { name: 'Bring back a backup' }).click(); await (await bad).setFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') }); await p.getByText('That is not a backup').waitFor();
+  await p.getByLabel('Backup file').setInputFiles(path); await p.getByText(/1 picture/).waitFor(); await p.getByRole('button', { name: 'Bring it back' }).scrollIntoViewIfNeeded(); await shot(p, 'backup'); await p.getByRole('button', { name: 'Bring it back' }).click(); await p.getByText('Welcome back!').waitFor();
+  const now = await stored(), titles = Object.entries(now).filter(([k]) => k.startsWith('note:')).map(([, n]) => n.title); assert.ok(titles.includes('Keep me') && titles.includes('Written since')); assert.equal(now.settings.characterId, 'mochi'); assert.ok(now.progress.xp >= 640); assert.deepEqual(now[`item:${id}`], had[`item:${id}`]); assert.equal((await pixels(id, [])).w, 1200); assert.ok(page); await sw.evaluate(() => chrome.storage.local.remove('progress')); await p.close();
+});
+await check('the welcome page: pick a friend, try things, ticks appear', async () => {
+  await sw.evaluate(() => chrome.storage.local.remove('settings')); await set({ putDown: 'stay' }); const page = await ctx.newPage(), seen = []; page.on('pageerror', (e) => seen.push(e.message)); await page.goto(`chrome-extension://${extId}/welcome/welcome.html`); await page.locator('body[data-ready]').waitFor(); await page.waitForFunction(() => Thunder.buddy.look().shown && Thunder.buddy.look().support); assert.equal(await page.locator('.pick').count(), 8); await shot(page, 'welcome');
+  const spot = () => page.evaluate(() => [Thunder.buddy.body.x, Thunder.buddy.body.y - 40]); await page.getByLabel('Pip').check(); await page.waitForFunction(() => Thunder.buddy.look().name === 'Pip'); assert.equal(await page.locator('#name').textContent(), 'Pip');
+  await page.mouse.click(...await spot()); await page.locator('[data-step=click].on').waitFor(); await page.keyboard.press('Escape'); await wait(500); await page.mouse.click(...await spot(), { button: 'right' }); await page.locator('[data-step=right].on').waitFor(); await page.keyboard.press('Escape'); await wait(300);
+  await drag(page, await spot(), [300, 400]); await page.locator('[data-step=drag].on').waitFor(); await wait(400); const [x, y] = await spot(); for (let i = 0; i < 8; i++) await page.mouse.move(x + (i % 2 ? 20 : -20), y, { steps: 4 }); await page.locator('[data-step=pet].on').waitFor(); await page.getByText('That is all you need!').waitFor(); await shot(page, 'welcome-done'); assert.deepEqual(seen, []);
+});
+await check('after an update, one mention of what is new, which opens the guide', async () => {
+  await sw.evaluate(() => chrome.storage.local.set({ whatsNew: true })); const [page, t] = await fresh(); await t.until((l) => l.says?.startsWith('I learned some new things'), 9000); await press(page, t, '.bubble button'); const p = await panel(page); await p.getByText('One search for everything').waitFor(); await wait(200); await shot(page, 'guide'); assert.equal((await stored()).whatsNew, undefined);
+});
+await check('where frames are forbidden, the same small window is used again', async () => {
+  const [, t] = await fresh('/isolated'); const n = () => ctx.pages().filter((p) => p.url().includes('panel.html')).length; await t('Thunder.buddy.run("settings")'); for (let i = 0; i < 40 && !n(); i++) await wait(100); await wait(500); await sw.evaluate(() => handlers['open-window']({ view: 'calculator' })); await wait(700); assert.equal(n(), 1); assert.ok(ctx.pages().some((p) => p.url().endsWith('#calculator')));
 });
 await finish();

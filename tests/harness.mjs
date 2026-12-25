@@ -17,13 +17,17 @@ const PAGE = `<!doctype html><title>Demo</title><style>body{font:16px system-ui;
 const SAY = 'The river moved slowly past the old mill, and nobody on the bank seemed to be in any hurry to leave before the light went. ';
 const ARTICLE = `<!doctype html><html lang="en"><title>The old mill</title><style>body{font:14px Georgia,serif;margin:0;color:#333}nav,footer{background:#246;color:#fff;padding:20px}.wrap{display:flex;max-width:1100px;margin:auto}aside{width:280px;background:#eef;padding:20px}article{flex:1;padding:20px}p{line-height:1.3;font-size:14px}</style>
 <nav>Site menu <a id="out" href="http://127.0.0.1:9/x">Elsewhere</a></nav><div class="wrap"><article><h1>The old mill</h1><p id="p1">${SAY.repeat(3)}</p>${['Morning', 'Noon', 'Evening', 'Night'].map((h) => `<h2>${h}</h2>${`<p>${SAY.repeat(4)}</p>`.repeat(5)}<h3>${h} details</h3><p>${SAY.repeat(5)}</p>`).join('')}</article><aside id="ads"><h4>Offers</h4>Buy things <button id="buy" style="border-radius:6px">Buy</button></aside></div><footer>Small print</footer><script>window.clicks=0;addEventListener('click',()=>clicks++)</script>`;
+// Ten numbered colour bands, with bars that stick to the window. In the app, a box scrolls and the page does not.
+const BANDS = Array.from({ length: 10 }, (_, i) => `<div style="height:300px;background:rgb(${i * 20},${200 - i * 15},90)">${i}</div>`).join('');
+const TALL = `<!doctype html><title>Tall</title><style>body{margin:0}header{position:sticky;top:0;height:40px;background:#f0f}.chat{position:fixed;right:10px;bottom:10px;width:80px;height:80px;background:#0ff}.top{position:fixed;left:0;top:60px;width:30px;height:30px;background:#ff0}</style><header></header><div class="top"></div>${BANDS}<div class="chat"></div>`;
+const APP = `<!doctype html><title>App</title><style>html,body{margin:0;height:100%;overflow:hidden}body{display:flex}nav{width:200px;background:#246}main{flex:1;overflow:auto}</style><nav>Menu</nav><main>${BANDS}</main>`;
 const server = http.createServer((q, s) => {
   s.setHeader('content-type', 'text/html');
   if (q.url === '/missing') s.statusCode = 404;
   if (q.url === '/strict') { s.setHeader('content-security-policy', "default-src 'none'; frame-src 'none'; style-src 'none'; img-src 'none'"); }
   if (q.url === '/isolated') { s.setHeader('cross-origin-embedder-policy', 'require-corp'); s.setHeader('cross-origin-opener-policy', 'same-origin'); }
   if (q.url === '/article?strict') s.setHeader('content-security-policy', "style-src 'none'");
-  s.end(q.url.startsWith('/article') ? ARTICLE : PAGE);
+  s.end(q.url.startsWith('/article') ? ARTICLE : q.url === '/tall' ? TALL : q.url === '/app' ? APP : PAGE);
 }).listen(0);
 await new Promise((r) => server.once('listening', r));
 const URL_ = `http://localhost:${server.address().port}`;
@@ -68,7 +72,7 @@ const notepad = async (page) => {
 // Shift + click opens the notepad.
 const openPad = async (page, t) => { await page.keyboard.down('Shift'); await page.mouse.click(...await center(t)); await page.keyboard.up('Shift'); };
 // Calm, predictable settings, so checks are not disturbed by chance.
-const BASE = { enabled: true, quiet: false, bannerOn: true, disabledSites: [], characterId: 'thunder', frequency: 'off', greetings: false, chats: false, putDown: 'fall' };
+const BASE = { enabled: true, quiet: false, bannerOn: true, disabledSites: [], characterId: 'thunder', frequency: 'off', greetings: false, chats: false, invites: false, putDown: 'fall' };
 const set = (o = {}) => sw.evaluate((s) => chrome.storage.local.set({ settings: s }), { ...BASE, ...o });
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
 const center = async (t) => { const l = await t.look(); return [l.x, l.y - 40]; };
@@ -77,6 +81,10 @@ const notes = async () => Object.entries(await stored()).filter(([k]) => k.start
 
 // Wait for the extension's own first-run setup.
 while (!(await sw.evaluate(() => chrome.storage.local.get('state'))).state) await wait(50);
+
+// The page that greets new people opens by itself.
+for (let i = 0; i < 40 && !ctx.pages().some((p) => p.url().includes('welcome')); i++) await wait(100);
+for (const p of ctx.pages()) if (p.url().includes('welcome')) await p.close();
 
 let failed = 0, index = 0;
 // SHARD=1/4 runs the first quarter. Every check sets up what it needs, so parts can run side by side.

@@ -1,0 +1,21 @@
+:root { color-scheme: light; --line: #221f3d; --soft: #5b5679; --ring: #4b57d6; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 17px/27px "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: var(--line); background: #e4e8f8; }
+main { max-width: 720px; margin: 0 auto; padding: 56px 24px 190px; }
+h1 { font-size: 42px; line-height: 50px; margin: 0 0 10px; text-wrap: balance; }
+h2 { font-size: 22px; line-height: 30px; margin: 40px 0 10px; }
+.lead { font-size: 20px; line-height: 31px; margin: 0; max-width: 34em; }
+fieldset { border: 0; margin: 30px 0 0; padding: 0; display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }
+legend { grid-column: 1 / -1; padding: 0; margin-bottom: 10px; font-weight: 700; }
+.pick { position: relative; display: flex; flex-direction: column; align-items: center; padding: 6px 0 5px; font-size: 14px; line-height: 20px; background: #fff; border: 3px solid transparent; cursor: pointer; }
+.pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.pick canvas { width: 72px; height: 72px; image-rendering: pixelated; }
+.pick:hover { border-color: #9aa3d8; } .pick:has(:checked) { border-color: var(--line); background: #ffe88c; font-weight: 700; } .pick:has(:focus-visible) { outline: 3px solid var(--ring); outline-offset: 2px; }
+#steps { list-style: none; margin: 0; padding: 0; background: #fff; border: 3px solid var(--line); }
+#steps li { position: relative; padding: 13px 18px 13px 58px; border-top: 2px solid #e4e8f8; } #steps li:first-child { border-top: 0; }
+#steps li::before { content: ""; position: absolute; left: 18px; top: 15px; width: 23px; height: 23px; border: 3px solid var(--line); background: #fff; }
+#steps li.on::before { background: #ffd84a; } #steps li.on::after { content: ""; position: absolute; left: 26px; top: 18px; width: 7px; height: 13px; border: solid var(--line); border-width: 0 3px 3px 0; transform: rotate(42deg); }
+#done { min-height: 27px; margin: 12px 0 0; font-weight: 700; }
+ul { margin: 0; padding-left: 22px; max-width: 38em; } ul li { margin: 7px 0; }
+@media (max-width: 680px) { fieldset { grid-template-columns: repeat(4, 1fr); } h1 { font-size: 32px; line-height: 40px; } }
+kbd { font: inherit; font-weight: 700; background: #fff; border: 2px solid var(--line); padding: 0 6px; }

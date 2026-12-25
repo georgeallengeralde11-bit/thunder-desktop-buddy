@@ -31,6 +31,7 @@
     open: 'M5 0h4v1h-4zM7 1h2v1h-2zM6 2h1v1h-1zM8 2h1v1h-1zM0 3h5v1h-5zM6 3h1v1h-1zM8 3h1v1h-1zM0 4h1v1h-1zM5 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM6 5h1v1h-1zM0 6h1v1h-1zM6 6h1v1h-1zM0 7h1v1h-1zM6 7h1v1h-1zM0 8h7v1h-7z',
     search: 'M2 0h4v1h-4zM1 1h1v1h-1zM6 1h1v1h-1zM0 2h1v1h-1zM7 2h1v1h-1zM0 3h1v1h-1zM7 3h1v1h-1zM0 4h1v1h-1zM7 4h1v1h-1zM1 5h1v1h-1zM6 5h1v1h-1zM2 6h5v1h-5zM7 7h2v1h-2zM8 8h1v1h-1z',
     pen: 'M6 0h2v1h-2zM5 1h1v1h-1zM8 1h1v1h-1zM4 2h1v1h-1zM7 2h1v1h-1zM3 3h1v1h-1zM6 3h1v1h-1zM2 4h1v1h-1zM5 4h1v1h-1zM1 5h1v1h-1zM4 5h1v1h-1zM1 6h1v1h-1zM3 6h1v1h-1zM1 7h2v1h-2zM0 8h1v1h-1z',
+    tall: 'M1 0h5v1h-5zM1 1h1v1h-1zM5 1h1v1h-1zM1 2h1v1h-1zM3 2h1v1h-1zM5 2h1v1h-1zM7 2h1v1h-1zM1 3h1v1h-1zM5 3h1v1h-1zM7 3h1v1h-1zM1 4h1v1h-1zM3 4h1v1h-1zM5 4h1v1h-1zM7 4h1v1h-1zM1 5h1v1h-1zM5 5h1v1h-1zM7 5h1v1h-1zM1 6h1v1h-1zM3 6h1v1h-1zM5 6h4v1h-4zM1 7h1v1h-1zM5 7h1v1h-1zM7 7h1v1h-1zM1 8h5v1h-5z',
     crop: 'M2 0h1v1h-1zM2 1h1v1h-1zM0 2h7v1h-7zM2 3h1v1h-1zM6 3h1v1h-1zM2 4h1v1h-1zM6 4h1v1h-1zM2 5h1v1h-1zM6 5h1v1h-1zM2 6h7v1h-7zM6 7h1v1h-1zM6 8h1v1h-1z',
     undo: 'M3 0h1v1h-1zM2 1h2v1h-2zM1 2h7v1h-7zM2 3h2v1h-2zM8 3h1v1h-1zM3 4h1v1h-1zM8 4h1v1h-1zM8 5h1v1h-1zM7 6h1v1h-1zM2 7h5v1h-5z',
     redo: 'M5 0h1v1h-1zM5 1h2v1h-2zM1 2h7v1h-7zM0 3h1v1h-1zM5 3h2v1h-2zM0 4h1v1h-1zM5 4h1v1h-1zM0 5h1v1h-1zM1 6h1v1h-1zM2 7h5v1h-5z',

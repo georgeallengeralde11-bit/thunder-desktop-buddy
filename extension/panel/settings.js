@@ -19,6 +19,26 @@
     const about = el('p', { className: 'soft' }, T.PERSONALITIES[s().personality].about);
     const names = Object.fromEntries(await Promise.all((await (await fetch('../characters/index.json')).json()).filter((id) => T.isOpen(progress, 'character', id) || id === s().characterId).map(async (id) => [id, (await (await fetch(`../characters/${id}/pack.json`)).json()).name])));
 
+    async function saveBackup() {
+      const all = await P.local.get(null), pack = T.packBackup(all), parts = [JSON.stringify(pack).slice(0, -1), ',"shots":{'];
+      let first = true;
+      for (const i of Object.values(pack.data)) if (i?.kind === 'shot') { const got = await P.ask({ type: 'shot', id: i.id }); if (got?.ok) { parts.push(`${first ? '' : ','}${JSON.stringify(i.id)}:${JSON.stringify(got.data)}`); first = false; } }
+      P.download(new Blob([...parts, '}}'], { type: 'application/json' }), T.backupName()); P.say('Backup saved to Downloads. Anyone with the file can read it.');
+    }
+    const found = el('div', { role: 'status' }), many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true, 'aria-label': 'Backup file', on: { change: P.try(async () => {
+      const picked = file.files[0]; file.value = ''; found.replaceChildren(); if (!picked) return; P.say('');
+      const { data, shots, count, madeAt } = T.readBackup(await picked.text());
+      const go = P.button('Bring it back', async () => {
+        go.disabled = true;
+        for (const [id, picture] of Object.entries(shots)) await P.ask({ type: 'restore-shot', id, data: picture });
+        const r = await P.ask({ type: 'restore', data }); if (!r?.ok) throw new Error('The backup could not be brought back. Nothing was removed.');
+        P.go('settings'); P.say('Welcome back! Everything from the backup is here.');
+      }, { className: 'main' });
+      found.replaceChildren(el('p', { style: 'margin-top:10px' }, el('strong', {}, `Backup from ${P.when(madeAt)}: `), `${many(count.notes, 'note')}, ${many(count.items, 'saved thing')} and ${many(count.shots, 'picture')}. They are added to what you have here. Settings come from the backup, and the higher rewards are kept.`), el('div', { className: 'line' }, go, P.button('Cancel', () => found.replaceChildren())));
+      go.focus();
+    }) } });
+
     box.append(
       el('h2', {}, 'Look'),
       pick('Buddy', s().characterId, names, (characterId) => P.save({ characterId })),
@@ -43,6 +63,9 @@
       check('Save text dropped on your buddy', 'dropText'), check('Save links dropped on your buddy', 'dropLink'),
       el('h2', {}, 'On web pages'),
       check('Show a menu when I select text', 'selectionBar'), check('Show how far I have read on long pages', 'progressBar'), check('Show where links lead before I click', 'linkPreview'), check('Remember where I stopped reading', 'rememberScroll'), check('Preview screenshots before downloading', 'shotPreview'),
+      el('h2', {}, 'Backup'),
+      el('p', { className: 'soft' }, 'Everything lives only in this Chrome. Removing your buddy, or clearing Chrome, removes it. A backup file keeps your notes, backpack, pictures, rewards and settings.'),
+      el('div', { className: 'line wrap' }, P.button('Save a backup', saveBackup, { className: 'main' }), P.button('Bring back a backup', () => file.click())), file, found,
       el('h2', {}, 'Hidden on'),
       s().disabledSites.length ? el('ul', { className: 'items' }, ...s().disabledSites.map((site) => el('li', {}, el('span', { className: 'grow' }, site), P.button('Show again', async (e) => { await P.save({ disabledSites: s().disabledSites.filter((x) => x !== site) }); e.target.closest('li').remove(); })))) : el('p', { className: 'soft' }, 'No websites.'),
       el('h2', {}, 'Keyboard shortcuts'),

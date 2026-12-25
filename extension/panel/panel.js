@@ -2,7 +2,7 @@
 (() => {
   const T = globalThis.Thunder, { el, icon } = T, $ = (id) => document.getElementById(id), local = chrome.storage.local;
   const views = {}, embedded = window.top !== window;
-  const NAV = [['backpack', 'Backpack', 'bag'], ['tools', 'Tools', 'target'], ['timer', 'Timer', 'clock'], ['commands', 'Commands', 'command'], ['settings', 'Settings', 'gear']];
+  const NAV = [['backpack', 'Backpack', 'bag'], ['tools', 'Tools', 'target'], ['timer', 'Timer', 'clock'], ['commands', 'Search', 'command'], ['settings', 'Settings', 'gear']];
   let cleanup = null, settings = null, noteTimer = 0, turn = 0;
 
   // In a page, that page's tab. In our own window, the tab last used.

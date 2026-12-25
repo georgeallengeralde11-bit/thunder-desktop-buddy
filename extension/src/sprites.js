@@ -189,11 +189,17 @@
     const inFrame = (x, y, w, h, colour) => dot(LEFT + Math.round(x), TOP + Math.round(y), w, h, colour);
 
     // still: hold one frame, for people who ask for reduced motion.
+    let painted = '';
     return { width: W, height: H + BELOW, feet: H, draw({ animation, time, facing, frame, text, still, night, cloud: resting, look = {}, aura = null }) {
       const { frames, ms, once } = pack.animations[animation];
       const f = frames[frame ?? (still ? (animation === 'flip' ? frames.length - 1 : 0) : once ? Math.min(Math.floor(time / ms), frames.length - 1) : Math.floor(time / ms) % frames.length)];
+      const t = still ? 600 : time, special = animation === 'signature' || animation === 'startled' ? pack[animation] : animation;
+      // Resting takes most of the day, so an unchanged picture is not painted again.
+      const moving = animation === 'flip' || animation === 'spin' || aura || effects[special] || props[special] || T.wearing(look).back !== 'none';
+      const now = moving ? '' : [f, facing, night, resting ? Math.round(Math.sin(t / 700)) : '', JSON.stringify(look)].join();
+      if (now && now === painted) return;
+      painted = now;
       g.clearRect(0, 0, W, H + BELOW);
-      const t = still ? 600 : time;
       if (resting) for (const [c, o] of [[LINE, 1], ['#ffffff', 0]]) {
         const y = H - 3 + Math.round(Math.sin(t / 700));
         for (const [x, dy, w, h] of [[18, 1, 48, 6], [22, -2, 11, 5], [51, -2, 10, 5], [24, 5, 14, 5], [42, 5, 18, 5]]) dot(x - o, y + dy - o, w + 2 * o, h + 2 * o, c);
@@ -216,8 +222,7 @@
       if (on.hat !== 'none') T.drawHat(dot, on.hat, [LEFT + pack.hats[f][0], TOP + pack.hats[f][1]], LINE);
       props[animation === 'signature' ? pack.signature : animation]?.(t, TOP + pack.hats[f][1] - (on.hat === 'none' ? 1 : (T.HATS[on.hat].art.length - (T.HATS[on.hat].y ?? 0) + 1)));
       g.restore();
-      const effect = animation === 'signature' || animation === 'startled' ? pack[animation] : animation;
-      if (effect !== 'banner') effects[effect]?.(t, text);
+      if (special !== 'banner') effects[special]?.(t, text);
       if (aura) effects[aura]?.(t);
     } };
   };

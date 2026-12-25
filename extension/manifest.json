@@ -82,6 +82,7 @@
         "src/ui.js",
         "src/games.js",
         "src/play.js",
+        "src/snapshots.js",
         "src/text.js",
         "src/reader.js",
         "src/assist.js",

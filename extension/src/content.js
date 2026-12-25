@@ -4,7 +4,7 @@
   if (!(document.documentElement instanceof HTMLElement)) return;
   T.buddy?.destroy();
 
-  const SCALE = 2, HEAD = 56;
+  const SCALE = 2, HEAD = 56, CALM = new Set(['idle', 'sit', 'sleep', 'read']);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const clock = () => performance.now();
   const view = () => ({ width: document.documentElement.clientWidth || innerWidth, height: innerHeight });
@@ -244,8 +244,11 @@
     if (ui.bubble() || ui.tag()) ui.follow();
     hovering(now);
     const smooth = drag || goal || !support || peeking || activity === 'banner' || ['flip', 'ball', 'juggle', 'spin', 'magic'].includes(activity);
-    timer = smooth ? requestAnimationFrame(step) : -setTimeout(step, 80);
+    // Resting with nobody near, a slower look around is enough.
+    const calm = CALM.has(activity) && now - pointer.t > 1500 && now - scrollAt > 1500 && !hover && !ui.bubble();
+    timer = smooth ? requestAnimationFrame(step) : -setTimeout(step, calm ? 200 : 80);
   }
+  let placed = '', roped = false;
   function draw(now, activity, text) {
     let animation = activity, index;
     if (activity === 'climb' && !goal?.rope) animation = support ? 'walk' : 'fall';
@@ -259,9 +262,10 @@
       text: activity === 'read' ? `${Math.max(1, Math.ceil(T.pomodoro.left(focus, Date.now()) / 60000))}M` : text });
     // Whole pixels keep the art crisp.
     const y = Math.round(body.y - lift);
-    buddyEl.style.transform = `translate(${Math.round(body.x)}px,${y}px)`;
+    const place = `translate(${Math.round(body.x)}px,${y}px)`;
+    if (place !== placed) buddyEl.style.transform = placed = place;
     const top = goal?.rope ? T.boxOf(goal.el).top : 0;
-    ropeEl.style.display = goal?.rope ? 'block' : 'none';
+    if (!!goal?.rope !== roped) ropeEl.style.display = (roped = !!goal?.rope) ? 'block' : 'none';
     if (goal?.rope) Object.assign(ropeEl.style, { left: `${Math.round(body.x)}px`, top: `${top}px`, height: `${Math.max(0, y - 90 - top)}px` });
   }
   // --- Hovering ---
@@ -323,7 +327,12 @@
     const page = performance.getEntriesByType('navigation')[0];
     if (page?.responseStatus >= 400) feel('error');
     else if (document.readyState !== 'complete') feel('loading'); else feel('curious');
-    greet().then(resume);
+    greet().then(resume); setTimeout(tellNews, 6000);
+  }
+  // Once after an update.
+  async function tellNews() {
+    if (!shown || ui.bubble() || ui.menuOpen() || !await ask({ type: 'claim-news' }) || !shown) return;
+    ui.say('I learned some new things!', { ms: 20000, buttons: [['Show me', () => openPanel('guide')], ['Not now', () => {}]] }); feel('success');
   }
   async function greet() {
     const now = new Date(), part = T.partOfDay(now);
@@ -461,25 +470,41 @@
     if (!ok) throw new Error('This page would not let me copy.');
   }
   const need = (reply) => { if (!reply?.ok) throw new Error(reply?.error ?? 'Your buddy lost touch with Chrome. Reload the page.'); return reply; };
-  const nextFrame = () => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); setTimeout(done, 200); });
-  async function screenshot() {
+  // Until a frame without us is really on the screen. A busy page can take a while; the limit is for a window that stopped drawing.
+  const nextFrame = () => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 40)))); setTimeout(done, 2500); });
+  async function screenshot(how) {
     if (capturing) return;
-    capturing = true; host.style.setProperty('opacity', '0', 'important');      // stay out of the picture
-    let reply;
-    try { await nextFrame(); reply = await ask({ type: 'capture' }); } finally { host.style.removeProperty('opacity'); capturing = false; }
-    need(reply); byHand = clock(); noise('shutter');
+    capturing = true;
+    try { developed(await snap(how)); } finally { capturing = false; }
+  }
+  // Out of the picture while it is taken.
+  async function snap(message) {
+    host.style.setProperty('opacity', '0', 'important');
+    try { await nextFrame(); return need(await ask({ type: 'capture', width: innerWidth, ...message })); } finally { host.style.removeProperty('opacity'); }
+  }
+  function developed(reply, note = '') {
+    byHand = clock(); noise('shutter');
     if (!still()) canvas.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(6)' }, { filter: 'brightness(1)' }], { duration: 380 });
     if (reply.preview) return openPanel(`shot/${reply.id}`);
-    ui.say('Screenshot saved to Downloads.', { buttons: [['View and edit', () => openPanel(`shot/${reply.id}`)]] });
+    ui.say(`Screenshot saved to Downloads.${note}`, { buttons: [['View and edit', () => openPanel(`shot/${reply.id}`)]] });
     feel('success');
   }
+  const wholePage = async () => {
+    if (capturing) return;
+    capturing = true; ui.closeMenu(true); closePanel(); hideNotepad();
+    try {
+      const { cut, ...reply } = await T.scrollShots({ view, snap: (part) => snap({ type: 'capture-part', ...part }), between: (n, of) => ui.say(`Taking the whole page: ${n} of ${of}. Escape stops it.`, { ms: 4000 }) });
+      if (reply.ok) developed(reply, cut ? ' This page is very long, so the picture stops part way down.' : ''); else { ask({ type: 'capture-stop' }); ui.say('Stopped. No picture was taken.'); }
+    } finally { capturing = false; }
+  };
+  const someOfPage = async () => { ui.hush(); const box = await T.pickArea(ui.layer, view); if (box) await screenshot({ box }); };
   const keep = async (what, done) => { const r = need(await ask({ type: 'save', ...what })); ui.say(r.again ? 'Already in the backpack. Moved to the top.' : done, { buttons: [['Open backpack', () => openPanel('backpack')]] }); feel('saved'); };
   const glide = (top) => scrollTo({ top, behavior: still() ? 'auto' : 'smooth' });
   const ACT = {
     ...Object.fromEntries(Object.keys(T.TRICKS).map((act) => [act, () => { if (lockedTrick(act)) throw new Error('Not learned yet. Look in Rewards to see how.'); doTrick(act); }])),
     ...Object.fromEntries(Object.keys(T.GAMES).map((id) => [`game-${id}`, () => { if (!shown) throw new Error('Your buddy is hidden here.'); games.start(id); }])), 'games-menu': () => ui.openMenu('games-menu'),
     'tricks-menu': () => ui.openMenu('tricks-menu'), menu: () => ui.openMenu('menu'), 'tools-menu': () => ui.openMenu('tools-menu'), 'pet-menu': () => ui.openMenu('pet-menu'),
-    screenshot, 'open-notes': () => toggleNotepad(),
+    screenshot: () => screenshot(), 'screenshot-page': wholePage, 'screenshot-area': someOfPage, 'open-notes': () => toggleNotepad(),
     'save-page': () => keep({ kind: 'page' }, 'Page saved to the backpack.'),
     'copy-url': async () => { await copyText(location.href); ui.say('Page address copied.'); feel('success'); },
     'toggle-timer': async () => {
@@ -491,7 +516,7 @@
     talk: async () => { if (!(await ask({ type: 'talk' }))?.ok) throw new Error('Not right now. Try again in a moment.'); },
     'come-down': () => { if (support === 'cloud') leave(); else ui.say('Already on the loose!'); }, 'show-time': () => showTime(), pat: () => { byHand = clock(); send('pet'); patted(); },
   };
-  for (const [id, view_] of Object.entries({ 'open-backpack': 'backpack', settings: 'settings', 'command-center': 'commands', calculator: 'calculator', 'text-tools': 'text', 'qr-code': 'qr', tabs: 'tabs', timer: 'timer', wardrobe: 'wardrobe', photo: 'photo', achievements: 'achievements' })) ACT[id] = () => { if (!openPanel(view_)) throw new Error('Your buddy is hidden here.'); };
+  for (const [id, view_] of Object.entries({ 'open-backpack': 'backpack', settings: 'settings', 'command-center': 'commands', calculator: 'calculator', 'text-tools': 'text', 'qr-code': 'qr', tabs: 'tabs', timer: 'timer', wardrobe: 'wardrobe', photo: 'photo', achievements: 'achievements', guide: 'guide' })) ACT[id] = () => { if (!openPanel(view_)) throw new Error('Your buddy is hidden here.'); };
   async function run(id) {
     if (!id.startsWith('game-')) games.stop(true);
     try { if (!ACT[id]) throw new Error('That is not something I can do yet.'); await ACT[id](); wake(); return true; } catch (e) { ui.say(e.message, { bad: true }); feel('error'); return false; }
@@ -516,7 +541,7 @@
   const games = T.createGames({ root, before: buddyEl, listen, view, body, size, ledges: () => T.scanLedges(document, view()), noise: (name) => { byHand = clock(); noise(name); }, report: (result) => ask({ type: 'award', kind: 'game', ...result }), more: () => run('games-menu'), hops: () => pack.gait === 'hop',
     onStart() {
       endDrag(); setHover(false); ui.closeMenu(true); ui.hush(); ui.closeSheet(); hideNotepad(); closePanel(); assist.clear(); gestures.cancel(); if (goal?.rope) leave();
-      home ??= { x: body.x / view().width, y: body.y, on: support }; goal = null; ropeEl.style.display = 'none'; faded = false; buddyEl.classList.remove('faded'); buddyEl.classList.add('playing'); send('input'); wake();
+      home ??= { x: body.x / view().width, y: body.y, on: support }; goal = null; roped = false; ropeEl.style.display = 'none'; faded = false; buddyEl.classList.remove('faded'); buddyEl.classList.add('playing'); send('input'); wake();
     },
     onEnd() {
       buddyEl.classList.remove('playing'); buddyEl.style.clipPath = '';

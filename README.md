@@ -35,6 +35,14 @@ Now and then your buddy asks to play. Turn that off with **Ask me to play someti
 - **Achievements:** more than 30, some of them secret. Many unlock outfits, tricks, photo backgrounds or hover effects. Levels unlock things too.
 - Somebody new is waiting for you at 20 achievements.
 
+## Bigger pictures, search and backup
+- **Whole page** and **Part of page** (press and hold your buddy, or open Tools) take a picture from top to bottom, or of a box you draw. Very long pages stop after 25 screens.
+- **Search** (Alt+Shift+K) finds actions, open tabs, notes and saved things, and does sums.
+- **Backup** (in Settings) puts notes, backpack, pictures, rewards and settings into one file. Bringing it back adds to what you have and removes nothing. The file is not locked, so keep it somewhere private.
+- **Guide** (in Tools) lists everything your buddy can do.
+
+![Reading mode, search, the welcome page and backup](docs/everyday-preview.png)
+
 ## Sounds
 Off until you turn on **Make sounds** in Settings. Each character has its own voice, and tricks, menus and landings have their own noises. Random antics stay silent unless you also turn on **Sounds for random antics too**.
 

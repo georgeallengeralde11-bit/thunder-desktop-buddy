@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert/strict');
-for (const f of ['defaults', 'actions', 'calc', 'text', 'qr', 'pomodoro', 'progress', 'games', 'backpack-store', 'moods', 'duplicates', 'lines', 'chat']) require(`../extension/src/${f}.js`);
+for (const f of ['defaults', 'actions', 'calc', 'text', 'qr', 'pomodoro', 'progress', 'games', 'backpack-store', 'moods', 'duplicates', 'lines', 'chat', 'hats', 'wear', 'backup']) require(`../extension/src/${f}.js`);
 const T = globalThis.Thunder, MIN = 60000;
 const area = () => { const d = {}; return { d, get: async (k) => structuredClone(k === null ? d : k in d ? { [k]: d[k] } : {}), set: async (o) => { Object.assign(d, structuredClone(o)); }, remove: async (k) => { for (const x of [].concat(k)) delete d[x]; } }; };
 
@@ -109,4 +109,17 @@ test('chat plan: one question and two cheers in every half hour, apart from each
 test('lines never repeat until all are used, nor soon after', () => {
   for (const size of [T.CHEERS.length, 120]) { let deck; const said = []; for (let i = 0; i < size * 4; i++) { const d = T.dealLine(deck, size); deck = JSON.parse(JSON.stringify(d.deck)); said.push(d.line); }
     for (let r = 0; r < 4; r++) assert.equal(new Set(said.slice(r * size, (r + 1) * size)).size, size); said.forEach((l, i) => { const again = said.indexOf(l, i + 1); assert.ok(again < 0 || again - i > 30, `again after ${again - i}`); }); }
+});
+
+test('backup: keeps what is known, refuses other files, drops anything odd', () => {
+  const now = 1e12, all = { state: { pin: 1 }, focus: { endsAt: 5 }, settings: T.mergeSettings({ characterId: 'pip', look: { hat: 'crown', tints: { hat: 'red' } }, gestures: { click: 'game-oxo' } }), progress: T.today({ xp: 700, done: ['cheese'], counts: { pet: 4 }, gifts: ['clothes:knight'] }), 'note:a': { id: 'a', title: 'T', body: 'B', checklist: [{ text: 'x', done: true }], createdAt: 5, updatedAt: 6 }, 'item:b': { id: 'b', kind: 'link', url: 'https://a.b/', title: 'L', text: '', note: '', collection: '', savedAt: 7 }, 'reminder:r': { id: 'r', noteId: 'a', token: '3pm', text: 'call', dueAt: 9 } };
+  const pack = T.packBackup(all, now); assert.ok(!pack.data.state && !pack.data.focus);
+  const { data, count } = T.readBackup(JSON.stringify(pack), now); assert.deepEqual(data.settings, all.settings); assert.deepEqual(data['note:a'], all['note:a']); assert.deepEqual(data['item:b'], all['item:b']); assert.equal(data['reminder:r'].seenAt, now, 'an old reminder stays quiet'); assert.equal(data.progress.xp, 700); assert.deepEqual(count, { notes: 1, items: 1, shots: 0 });
+  for (const bad of ['', '{}', '[]', '{"app":"thunder-desktop-buddy","format":9,"data":{}}']) assert.throws(() => T.readBackup(bad), Error);
+  const evil = T.readBackup({ app: 'thunder-desktop-buddy', format: 1, data: { state: {}, 'item:x': { kind: 'link', url: 'javascript:alert(1)' }, 'item:y': { kind: 'shot', thumb: 'https://spy.example/p.gif', name: '../../x' }, 'note:../q': { title: 'q' }, 'note:n': { title: 5, checklist: 'no', deletedAt: 0 }, settings: { characterId: '../../etc', gestures: { click: 'boom' }, volume: 99, look: { hat: 'toString', scale: 40 }, extra: 1, timer: { focus: -1 } }, progress: { xp: 'lots', done: ['nope'], gifts: ['x:y'] }, sessions: [{ id: 's', name: 'n', tabs: [{ url: 'javascript:1' }, { url: 'https://ok.example/' }] }] }, shots: { y: 'https://spy.example/', z: 'data:image/png;base64,AA' } }, now);
+  assert.deepEqual(Object.keys(evil.data).sort(), ['collections', 'item:y', 'note:n', 'progress', 'sessions', 'settings']); assert.equal(evil.data['item:y'].thumb, ''); assert.ok(!/[\\/]/.test(evil.data['item:y'].name)); assert.deepEqual(evil.data.settings, T.DEFAULTS); assert.equal(evil.data.progress.xp, 0); assert.equal(evil.data.sessions[0].tabs.length, 1); assert.deepEqual(evil.shots, {});
+});
+test('backup: laid over what is here, nothing is lost', () => {
+  const out = T.mergeBackup({ progress: { xp: 900 }, 'note:a': { updatedAt: 9 }, collections: [{ id: 'c', name: 'Mine' }] }, { progress: { xp: 5 }, 'note:a': { updatedAt: 3 }, 'note:b': { updatedAt: 1 }, collections: [{ id: 'd', name: 'Old' }], sessions: [] });
+  assert.ok(!('progress' in out) && !('note:a' in out) && out['note:b']); assert.deepEqual(out.collections.map((c) => c.id), ['d', 'c']);
 });
