@@ -19,7 +19,9 @@
     .menu{width:252px;padding:8px;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;transform-origin:var(--ox) var(--oy);animation:pop .16s ease-out}
     .menu.bye{animation:pop .11s ease-in reverse forwards}
     .menu button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 2px 7px;font-size:12px;line-height:15px;text-align:center}
-    .menu button:hover,.menu button:focus-visible{background:var(--hot)} .menu button:active{transform:translateY(1px)}
+    .menu button:hover,.menu button:focus-visible{background:var(--hot)} .menu button:hover svg{animation:wiggle .4s ease-in-out} .bubble button:hover{transform:translateY(-1px)}
+    @keyframes wiggle{25%{transform:rotate(-14deg) scale(1.12)}75%{transform:rotate(14deg) scale(1.12)}}
+    .menu button:active{transform:translateY(1px)}
     @keyframes pop{from{opacity:0;transform:scale(.7)}}
     .bubble{max-width:270px;padding:8px 11px;animation:pop .14s ease-out;transform-origin:50% 100%}
     .bubble div{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap} .bubble div:empty{display:none}
@@ -35,15 +37,16 @@
     .bar{display:flex;padding:4px;animation:pop .12s ease-out;transform-origin:50% 100%;max-width:calc(100vw - 16px);flex-wrap:wrap} .bar button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 8px 4px;font-size:11px;line-height:14px} .bar button:hover{background:var(--hot)}
     .chip{pointer-events:none;display:flex;gap:6px;align-items:center;padding:3px 8px;font-size:12px;max-width:320px;overflow-wrap:anywhere}
     .progress{position:absolute;left:0;top:0;width:100%;height:4px;pointer-events:none;transition:opacity .4s;background:rgba(34,31,61,.18)} .progress i{display:block;height:100%;background:#4b57d6;transform-origin:0 50%}
+    .tag{pointer-events:none;padding:2px 9px 3px;font-weight:700;font-size:13px;white-space:nowrap;text-align:center;animation:pop .14s ease-out;transform-origin:50% 100%} .tag small{display:block;font-weight:400;font-size:11px;line-height:14px;color:var(--soft)}
     dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:5px 12px} dt{color:var(--soft)} dd{margin:0;overflow-wrap:anywhere;font-weight:700}
     .swatch{display:inline-block;width:13px;height:13px;border:2px solid var(--line);vertical-align:-2px;margin-right:5px}
-    @media (prefers-reduced-motion:reduce){.menu,.bubble,.sheet,.menu.bye{animation:none}}`;
+    @media (prefers-reduced-motion:reduce){.menu,.bubble,.sheet,.menu.bye,.tag,.menu button:hover svg{animation:none}}`;
 
-  T.createUI = ({ root, host, view, listen, anchor, run, onMenu }) => {
+  T.createUI = ({ root, host, view, listen, anchor, run, onMenu, onPoint = () => {}, menuOf = (name) => T.MENUS[name] }) => {
     const { el, icon, clamp } = T;
     const layer = el('div', { className: 'ui' }), live = el('div', { role: 'status', 'aria-live': 'polite', style: 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)' });
     root.append(el('style', { textContent: CSS }), layer); layer.append(live);
-    let menu = null, bubble = null, bubbleTimer = 0, sheet = null, back = null;
+    let menu = null, bubble = null, tag = null, bubbleTimer = 0, sheet = null, back = null;
 
     // Beside the pet, turned to whichever side has room.
     function beside(box, w, h) {
@@ -57,12 +60,12 @@
       const again = menu?.dataset.name === name;
       closeMenu(true);
       if (again) return;
-      const items = T.MENUS[name].map(T.action);
+      const items = menuOf(name).map(T.action);
       back = document.activeElement;
       menu = el('div', { className: 'box menu', role: 'menu', 'aria-label': T.action(name).label, data: { name } }, ...items.map((a, i) =>
-        el('button', { role: 'menuitem', tabIndex: i ? -1 : 0, title: a.about, data: { id: a.id }, on: { click: () => { closeMenu(); run(a.id); } } }, icon(a.icon, 22), a.label)));
+        el('button', { role: 'menuitem', tabIndex: i ? -1 : 0, title: a.about, data: { id: a.id }, on: { click: () => { closeMenu(); run(a.id); }, pointerenter: () => onPoint() } }, icon(a.icon, 22), a.label)));
       layer.append(menu); beside(menu, menu.offsetWidth, menu.offsetHeight);
-      hush(); menu.firstChild.focus({ preventScroll: true }); onMenu(true);
+      hush(); name_(); menu.firstChild.focus({ preventScroll: true }); onMenu(true);
     }
     function closeMenu(now) {
       if (!menu) return;
@@ -84,16 +87,22 @@
     function hush() { clearTimeout(bubbleTimer); bubble?.remove(); bubble = null; }
     // buttons: [[label, run]]. Messages with a choice stay longer.
     function say(text, { bad = false, buttons = [], ms } = {}) {
-      hush();
+      hush(); name_();
       bubble = el('div', { className: `box bubble${bad ? ' bad' : ''}` }, text, el('div', {}, ...buttons.map(([label, fn]) => el('button', { on: { click: () => { hush(); fn(); } } }, label))));
       layer.append(bubble); live.textContent = text; follow();
       bubbleTimer = setTimeout(hush, ms ?? (buttons.length ? 9000 : 3200));
     }
+    // The little name tag shown while the pointer rests on the pet. Never in the way of anything else.
+    function name_(text, more) {
+      tag?.remove(); tag = null;
+      if (!text || menu || bubble) return;
+      tag = el('div', { className: 'box tag', 'aria-hidden': 'true' }, text, more ? el('small', {}, more) : null); layer.append(tag); follow();
+    }
     function follow() {
-      if (!bubble) return;
-      const a = anchor(), v = view(), w = bubble.offsetWidth, h = bubble.offsetHeight, above = a.y - a.tall - h - 12;
+      const bubble_ = bubble ?? tag; if (!bubble_) return;
+      const a = anchor(), v = view(), w = bubble_.offsetWidth, h = bubble_.offsetHeight, above = a.y - a.tall - h - 12;
       const x = clamp(a.x - w / 2, 4, Math.max(4, v.width - w - 12));
-      Object.assign(bubble.style, above > 4 ? { left: `${x}px`, top: `${above}px` } : { left: `${a.x < v.width / 2 ? a.x + a.half + 6 : Math.max(4, a.x - a.half - w - 14)}px`, top: `${clamp(a.y - a.tall, 4, v.height - h - 12)}px` });
+      Object.assign(bubble_.style, above > 4 ? { left: `${x}px`, top: `${above}px` } : { left: `${a.x < v.width / 2 ? a.x + a.half + 6 : Math.max(4, a.x - a.half - w - 14)}px`, top: `${clamp(a.y - a.tall, 4, v.height - h - 12)}px` });
     }
 
     function openSheet(title, content, { onClose, id = title } = {}) {
@@ -117,9 +126,9 @@
 
     const dark = matchMedia('(prefers-color-scheme: dark)');
     let theme = 'auto';
-    const paint = () => layer.classList.toggle('dark', theme === 'dark' || (theme === 'auto' && dark.matches));
+    const paint = () => { for (const l of root.querySelectorAll('.ui')) l.classList.toggle('dark', theme === 'dark' || (theme === 'auto' && dark.matches)); };
     listen(dark, 'change', paint);
-    return { layer, openMenu, closeMenu, say, hush, follow, openSheet, closeSheet, menuOpen: () => !!menu, sheet: () => sheet, bubble: () => bubble,
-      setTheme(next) { theme = next; paint(); }, clear() { closeMenu(true); hush(); closeSheet(); } };
+    return { layer, openMenu, closeMenu, say, hush, follow, openSheet, closeSheet, menuOpen: () => !!menu, sheet: () => sheet, bubble: () => bubble, tag: () => tag, name: name_,
+      setTheme(next) { theme = next; paint(); }, clear() { closeMenu(true); hush(); name_(); closeSheet(); } };
   };
 })();

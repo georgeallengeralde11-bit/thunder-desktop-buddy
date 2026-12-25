@@ -2,11 +2,12 @@ const $ = (id) => document.getElementById(id);
 (async () => {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   const settings = Thunder.mergeSettings((await chrome.storage.local.get('settings')).settings);
+  const { progress } = await chrome.storage.local.get('progress');
   const site = /^(https?|file):/.test(tab?.url ?? '') ? new URL(tab.url).hostname : null;
   const ask = (type) => chrome.tabs.sendMessage(tab.id, { type }, { frameId: 0 }).catch(() => null);
 
   const load = async (path) => (await fetch(`../characters/${path}`)).json();
-  const packs = Object.fromEntries(await Promise.all((await load('index.json')).map(async (id) => [id, await load(`${id}/pack.json`)])));
+  const packs = Object.fromEntries(await Promise.all((await load('index.json')).filter((id) => Thunder.isOpen(progress, 'character', id) || id === settings.characterId).map(async (id) => [id, await load(`${id}/pack.json`)])));
   if (!packs[settings.characterId]) settings.characterId = 'thunder';
   for (const [id, pack] of Object.entries(packs)) {
     const label = document.createElement('label'), radio = document.createElement('input'), canvas = document.createElement('canvas');

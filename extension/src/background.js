@@ -1,4 +1,4 @@
-importScripts('defaults.js', 'clock.js', 'reminders.js', 'notes-store.js', 'backpack-store.js', 'shots.js', 'pomodoro.js', 'progress.js');
+importScripts('defaults.js', 'clock.js', 'reminders.js', 'notes-store.js', 'backpack-store.js', 'shots.js', 'pomodoro.js', 'tasks.js', 'progress.js', 'backup.js', 'lines.js', 'chat.js');
 const NORMAL = { windowTypes: ['normal'] };
 const local = chrome.storage.local;
 
@@ -63,7 +63,47 @@ const syncNote = (id) => inTurn(async () => {
   const { set, remove } = note ? Thunder.syncReminders(mine, note, Date.now()) : { set: [], remove: mine.map((r) => r.id) };
   if (set.length) await save(set);
   if (remove.length) await local.remove(remove.map(reminderKey));
+  if (!note) { const gone = Object.keys(all).filter((k) => k.startsWith('task:') && all[k].noteId === id); if (gone.length) await local.remove(gone); }
 }).then(schedule);
+
+// --- Scheduled tasks. Their words go to our own screens only; a page gets just enough to draw the little ones. ---
+const taskKey = (id) => `task:${id}`;
+async function readTasks() {
+  const all = await local.get(null), live = (t) => { const n = all[`note:${t.noteId}`]; return !!n && !n.deletedAt; };
+  return Object.entries(all).filter(([k, t]) => k.startsWith('task:') && live(t)).map(([, t]) => t);
+}
+const littles = async () => (await readTasks()).filter((t) => !t.doneAt).sort((a, b) => a.due - b.due).map(Thunder.littleOf);
+const saveTasks = (list) => local.set(Object.fromEntries(list.map((t) => [taskKey(t.id), t])));
+// left: those that were just finished, so they can say goodbye.
+async function tellTasks(left = []) { const list = await littles(); for (const tab of await chrome.tabs.query({ active: true })) tell(tab.id, { type: 'littles', list, left }); }
+const notifyTask = (t, now) => notify(taskKey(t.id), t.text, now < t.due ? `Due ${clockTime(t.due)}, ${Thunder.dueText(t, now)}` : `This was due ${clockTime(t.due)}`);
+function checkTasks() {
+  return inTurn(async () => {
+    const now = Date.now(), { soon, due, lost, next } = Thunder.taskNews(await readTasks(), now);
+    if (next) await chrome.alarms.create('tasks', { when: next }); else await chrome.alarms.clear('tasks');
+    if (![...soon, ...due, ...lost].length) return;
+    for (const t of soon) t.warnedAt = now;
+    for (const t of [...due, ...lost]) t.toldAt = t.warnedAt = now;
+    await saveTasks([...soon, ...due, ...lost]);
+    const list = await littles();
+    // One card at a time: what has just run out comes before what is about to.
+    const [first, ...others] = [...due, ...soon];
+    if (first) {
+      if (!await showOnPage({ type: 'task-alert', id: first.id, minutes: Math.max(0, Math.ceil((first.due - now) / 60000)), list })) notifyTask(first, now);
+      for (const t of others) notifyTask(t, now);
+    }
+    if (lost.length) {
+      const text = lost.length === 1 ? 'A scheduled task ran out of time.' : `${lost.length} scheduled tasks ran out of time.`;
+      if (first || !await showOnPage({ type: 'task-lost', count: lost.length, list })) notify('tasks-lost', text, 'Their stones are at the bottom of the page. Click one to say if it is finished.');
+    }
+  });
+}
+const changeTask = (id, change) => inTurn(async () => {
+  const t = (await local.get(taskKey(id)))[taskKey(id)], next = t && change(t);
+  if (next) await saveTasks([next]);
+  chrome.notifications.clear(taskKey(id));
+  return next;
+});
 
 const getFocus = async () => (await local.get('focus')).focus ?? null;
 const tellFocus = async (focus) => { for (const tab of await chrome.tabs.query({ active: true })) tell(tab.id, { type: 'focus', focus }); };
@@ -84,9 +124,10 @@ function checkFocus() {
     if (worked) award('focus');
   });
 }
-chrome.alarms.onAlarm.addListener(({ name }) => (name === 'focus' ? checkFocus() : schedule()));
+chrome.alarms.onAlarm.addListener(({ name }) => (name === 'focus' ? checkFocus() : name === 'tasks' ? checkTasks() : name === 'chat' ? checkChat() : schedule()));
 chrome.notifications.onClicked.addListener(async (id) => {
   chrome.notifications.clear(id);
+  if (id.startsWith('task:')) { const t = (await local.get(id))[id]; if (t) { await local.set({ openNote: t.noteId }); handlers['open-window'](); } return; }
   if (!id.startsWith('reminder:')) return;
   const r = (await local.get(id))[id];
   if (!r) return;
@@ -102,39 +143,107 @@ async function isActive(tab) {
 }
 const tell = (tabId, message) => chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(() => null);
 const backpack = Thunder.createBackpack(local), notes = Thunder.createNotesStore(local);
-const PRIVATE = new Set(['shot', 'shot-save', 'shot-remove']);
+const PRIVATE = new Set(['shot', 'shot-save', 'shot-remove', 'restore', 'restore-shot', 'task-add', 'task-done', 'task-more', 'task-text', 'task-remove', 'pad']);
 const changeSettings = (change) => inTurn(async () => { await local.set({ settings: { ...await getSettings(), ...change } }); });
-const award = (kind) => inTurn(async () => {
-  const { progress, news } = Thunder.award((await local.get('progress')).progress, kind);
+const award = (what) => inTurn(async () => {
+  const { progress, news, gifts, big } = Thunder.award((await local.get('progress')).progress, what);
   await local.set({ progress });
-  if (news.length) showOnPage({ type: 'news', text: news[0], calm: kind === 'focus' });
+  if (news.length) showOnPage({ type: 'news', text: news.slice(0, 2).join(' '), calm: what === 'focus' || !big, gifts: gifts.length ? Thunder.unlocked(progress) : null });
+  return { best: progress.best[what.game] ?? 0 };
 });
+// Progress as it stands today, with today's tasks dealt.
+const today = () => inTurn(async () => { const progress = Thunder.today((await local.get('progress')).progress); await local.set({ progress }); return progress; });
+// Cheers and questions. When the moment is wrong he tries again each minute, and gives up when the next one is due.
+async function sayLine(kind, asked = false) {
+  const win = await chrome.windows.getLastFocused(NORMAL).catch(() => null);
+  if (!win?.focused) return false;
+  const [tab] = await chrome.tabs.query({ active: true, windowId: win.id }), { chat = {} } = await local.get('chat');
+  // Now and then he asks to play instead. That does not use up a question.
+  if (kind === 'question' && !asked && tab && (await getSettings()).invites && Math.random() < 0.2) return await tell(tab.id, { type: 'chat', invite: true }) === true;
+  const from = kind === 'question' ? Thunder.QUESTIONS : Thunder.CHEERS, { line, deck } = Thunder.dealLine(chat[kind], from.length);
+  if (!tab || await tell(tab.id, { type: 'chat', line: from[line], asked }) !== true) return false;      // not said, so not used up
+  await local.set({ chat: { ...chat, [kind]: deck } });
+  return true;
+}
+function checkChat() {
+  return inTurn(async () => {
+    const { chats, enabled } = await getSettings(), now = Date.now();
+    let { chatPlan: plan } = await local.get('chatPlan');
+    if (!chats || !enabled) { await local.remove('chatPlan'); return chrome.alarms.clear('chat'); }
+    if (!plan || now >= plan.until || plan.until - now > Thunder.CHAT_WINDOW) plan = Thunder.planChats(now);
+    while (plan.list[1]?.at <= now) plan.list.shift();
+    let next = plan.list[0]?.at ?? plan.until;
+    if (next <= now) {
+      if (!Thunder.pomodoro.reading(await getFocus()) && await sayLine(plan.list[0].kind)) { plan.list.shift(); next = plan.list[0]?.at ?? plan.until; } else next = now + 60000;
+    }
+    await local.set({ chatPlan: plan });
+    await chrome.alarms.create('chat', { when: next });
+  });
+}
 async function tellActive() {
   const win = await chrome.windows.getLastFocused(NORMAL).catch(() => null);
   const tabs = await chrome.tabs.query({});
-  const [focus, { unseen }, { pin = null }] = await Promise.all([getFocus(), readReminders(), getState()]);
-  for (const tab of tabs) if (tab.active) tell(tab.id, { type: 'active', on: tab.windowId === win?.id, focus, unseen, pin });
+  const [focus, { unseen }, { pin = null }, list] = await Promise.all([getFocus(), readReminders(), getState(), littles()]);
+  for (const tab of tabs) if (tab.active) tell(tab.id, { type: 'active', on: tab.windowId === win?.id, focus, unseen, pin, littles: list });
   // The tab just left normally notices by itself; tell it anyway so there are never two.
   const left = tabs.filter((t) => !t.active && t.windowId === win?.id).sort((a, b) => b.lastAccessed - a.lastAccessed)[0];
   if (left) tell(left.id, { type: 'active', on: false });
 }
 
+// Chrome allows two pictures of a tab a second, so quick ones wait their turn.
+const MAX_TALL = 32000, rolls = new Map();
+let lastLook = 0, looking = Promise.resolve();
+const lookAt = (tabId) => (looking = looking.catch(() => {}).then(async () => {
+  await new Promise((done) => setTimeout(done, Math.max(0, lastLook + 520 - Date.now())));
+  const tab = await chrome.tabs.get(tabId);
+  if (!tab.active) throw new Error('This tab is no longer in front.');
+  lastLook = Date.now();
+  return { tab, url: await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' }) };
+}));
+async function keepShot(tab, blob, url) {
+  const name = Thunder.shotName(new Date()), { shotPreview } = await getSettings();
+  const { item } = await backpack.add({ kind: 'shot', title: tab.title || name, url: tab.url, name, thumb: await Thunder.thumbnail(blob) });
+  await Thunder.shots.put(item.id, blob);
+  if (!shotPreview) await chrome.downloads.download({ url: url ?? await Thunder.toDataUrl(blob), filename: name, saveAs: false });
+  award('screenshot');
+  return { ok: true, id: item.id, preview: shotPreview };
+}
+
 const handlers = {
   async hello(_, sender) {
     await locked;
-    const [active, settings, state, focus, { unseen }] = await Promise.all([isActive(sender.tab), getSettings(), getState(), getFocus(), readReminders()]);
-    return { active, settings, spot: state.lastSpot, pin: state.pin ?? null, focus, unseen };
+    const [active, settings, state, focus, { unseen }, { progress }, list] = await Promise.all([isActive(sender.tab), getSettings(), getState(), getFocus(), readReminders(), local.get('progress'), littles()]);
+    return { active, settings, spot: state.lastSpot, pin: state.pin ?? null, focus, unseen, littles: list, gifts: Thunder.unlocked(progress) };
   },
   'claim-hour': ({ key }) => changeState((s) => s.lastAnnouncedHour !== key && !!(s.lastAnnouncedHour = key)),
   'claim-greeting': ({ key }) => changeState((s) => s.lastGreeting !== key && !!(s.lastGreeting = key)),
   // Where a page forbids our frames, or there is no page, the same screens open in a small window.
-  'open-window': ({ view } = {}) => chrome.windows.create({ url: /^[a-z-]+(\/[\w-]+)?$/.test(view ?? '') ? `panel/panel.html#${view}` : 'notepad/notepad.html', type: 'popup', width: 430, height: 620 }).then(() => true),
+  'open-window': ({ view } = {}) => inTurn(async () => {
+    const [file, hash] = /^[a-z-]+(\/[\w-]+)?$/.test(view ?? '') ? ['panel/panel.html', `#${view}`] : ['notepad/notepad.html', ''];
+    // One that is already open is brought forward. (getURL gives a changing address for these files.)
+    const home = `chrome-extension://${chrome.runtime.id}/${file}`;
+    const wide = new Set((await chrome.windows.getAll({ windowTypes: ['popup'] })).map((w) => w.id));
+    const open = (await chrome.runtime.getContexts({ contextTypes: ['TAB'] })).find((c) => wide.has(c.windowId) && c.frameId === 0 && c.documentUrl.startsWith(home));
+    if (!open) return void await chrome.windows.create({ url: file + hash, type: 'popup', width: 430, height: 620 });
+    if (hash) await chrome.tabs.update(open.tabId, { url: home + hash });
+    await chrome.windows.update(open.windowId, { focused: true });
+  }).then(() => true),
   'set-enabled': ({ on }) => changeSettings({ enabled: on }),
   'hide-site': (_, sender) => inTurn(async () => {
     const settings = await getSettings(), site = new URL(sender.tab.url).hostname;
     await local.set({ settings: { ...settings, disabledSites: [...new Set([...settings.disabledSites, site])] } });
   }),
-  award: ({ kind }) => award(kind),
+  award: ({ type, ...what }) => award(what),
+  rewards: () => today(),
+  'open-present': () => inTurn(async () => {
+    const { progress, ...got } = Thunder.openPresent((await local.get('progress')).progress);
+    await local.set({ progress });
+    if (got.gift) showOnPage({ type: 'gifts', gifts: Thunder.unlocked(progress) });
+    return got;
+  }),
+  // The person asked for a line now. It comes from the same pack, and the timetable stays as it was.
+  talk: () => inTurn(async () => ({ ok: await sayLine(Math.random() < 1 / 3 ? 'question' : 'cheer', true) })),
+  'write-answer': async ({ question }) => { const note = await notes.create(); await notes.save({ ...note, title: String(question).slice(0, 200) }); await local.set({ openNote: note.id }); return { ok: true }; },
   timer: async ({ to, phase, round }) => {
     await inTurn(async () => {
       const { timer } = await getSettings(), now = Date.now(), P = Thunder.pomodoro;
@@ -150,17 +259,30 @@ const handlers = {
     });
     return getFocus();
   },
-  capture: async (_, sender) => {
-    const tab = await chrome.tabs.get(sender.tab.id);
-    if (!tab.active) throw new Error('This tab is no longer in front.');
-    const url = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
-    const blob = await Thunder.fromDataUrl(url), name = Thunder.shotName(new Date()), { shotPreview } = await getSettings();
-    const { item } = await backpack.add({ kind: 'shot', title: tab.title || name, url: tab.url, name, thumb: await Thunder.thumbnail(blob) });
-    await Thunder.shots.put(item.id, blob);
-    if (!shotPreview) await chrome.downloads.download({ url, filename: name, saveAs: false });
-    award('screenshot');
-    return { ok: true, id: item.id, preview: shotPreview };
+  // The visible part, or only the box the person drew on it.
+  capture: async ({ box, width } = {}, sender) => {
+    const { tab, url } = await lookAt(sender.tab.id);
+    if (!box) return keepShot(tab, await Thunder.fromDataUrl(url), url);
+    const picture = await createImageBitmap(await Thunder.fromDataUrl(url)), k = picture.width / width, canvas = new OffscreenCanvas(Math.max(1, Math.round(box.w * k)), Math.max(1, Math.round(box.h * k)));
+    canvas.getContext('2d').drawImage(picture, -Math.round(box.x * k), -Math.round(box.y * k));
+    return keepShot(tab, await canvas.convertToBlob());
   },
+  // The whole page, one screen at a time. box: the part of the window that scrolls. at: how far down this screen is.
+  'capture-part': async ({ first, last, box, width, at, height }, sender) => {
+    const id = sender.tab.id;
+    try {
+      const { tab, url } = await lookAt(id), picture = await createImageBitmap(await Thunder.fromDataUrl(url)), k = picture.width / width;
+      if (first) rolls.set(id, { tab, canvas: new OffscreenCanvas(Math.round(box.w * k), Math.min(MAX_TALL, Math.round(height * k))) });
+      const roll = rolls.get(id);
+      if (!roll) throw new Error('The picture was interrupted. Try again.');
+      roll.canvas.getContext('2d').drawImage(picture, Math.round(box.x * k), Math.round(box.y * k), Math.round(box.w * k), Math.round(box.h * k), 0, Math.round(at * k), Math.round(box.w * k), Math.round(box.h * k));
+      picture.close();
+      if (!last) return { ok: true };
+      rolls.delete(id);
+      return await keepShot(roll.tab, await roll.canvas.convertToBlob());
+    } catch (e) { rolls.delete(id); throw e; }
+  },
+  'capture-stop': (_, sender) => { rolls.delete(sender.tab.id); },
   // Goes to the note already linked to this page, or a new one.
   'add-note': async ({ text }, sender) => {
     const { url, title } = sender.tab, words = String(text).slice(0, 20000), old = (await notes.list()).find((n) => n.url === url);
@@ -189,6 +311,10 @@ const handlers = {
     await Thunder.shots.put(id, blob); await backpack.update(id, { thumb: await Thunder.thumbnail(blob) });
     return { ok: true };
   },
+  // The panel has already checked the file.
+  restore: ({ data }) => inTurn(async () => { await local.set(Thunder.mergeBackup(await local.get(null), data)); }).then(schedule).then(() => ({ ok: true })),
+  'restore-shot': async ({ id, data }) => { await Thunder.shots.put(id, await Thunder.fromDataUrl(data)); return { ok: true }; },
+  'claim-news': () => inTurn(async () => { const { whatsNew } = await local.get('whatsNew'); if (whatsNew) await local.remove('whatsNew'); return !!whatsNew; }),
   'shot-remove': async ({ id }) => { await backpack.remove(id); await Thunder.shots.remove(id); return { ok: true }; },
   // Things dragged or selected by the person. The page's own address comes from Chrome, not the page.
   save: async ({ kind, text, url, title }, sender) => {
@@ -208,6 +334,41 @@ const handlers = {
     if (action === 'later') { r.dueAt = Date.now() + SNOOZE; delete r.deliveredAt; } else r.seenAt = Date.now();
     await save([r]); chrome.notifications.clear(reminderKey(id));
   }).then(schedule),
+  'task-add': ({ noteId, text, due }) => inTurn(async () => {
+    const now = Date.now(), words = String(text ?? '').trim().slice(0, 300);
+    if (!words) throw new Error('Write what the task is first.');
+    if (!(due > now)) throw new Error('That time has already passed.');
+    await saveTasks([Thunder.newTask({ id: crypto.randomUUID(), noteId, text: words, due, who: (await getSettings()).characterId }, now)]);
+    return { ok: true };
+  }),
+  // Points come once for each task, and only while its little one is still around.
+  'task-done': async ({ id, on = true }) => {
+    const now = Date.now(); let earned = false;
+    await changeTask(id, (t) => { if (!on) { delete t.doneAt; return t; } if (t.doneAt) return null; earned = !t.counted && Thunder.taskStage(t, now) !== 'grave'; return { ...t, doneAt: now, ...(earned ? { counted: true } : {}) }; });
+    if (earned) award('little');
+    return { ok: true };
+  },
+  'task-more': async ({ id, due }) => { if (!(due > Date.now())) throw new Error('That time has already passed.'); await changeTask(id, (t) => Thunder.moveTask(t, due, Date.now())); return { ok: true }; },
+  'task-text': async ({ id, text }) => { const words = String(text ?? '').trim().slice(0, 300); if (words) await changeTask(id, (t) => ({ ...t, text: words })); return { ok: true }; },
+  'task-remove': ({ id }) => inTurn(async () => { await local.remove(taskKey(id)); chrome.notifications.clear(taskKey(id)); return { ok: true }; }),
+  // The page could not show the card of a little one: open its note if it was clicked, or tell in a notification.
+  'task-blocked': async ({ id, clicked }) => {
+    const t = (await local.get(taskKey(id)))[taskKey(id)];
+    if (!t || t.doneAt) return;
+    if (!clicked) return void notifyTask(t, Date.now());
+    await local.set({ openNote: t.noteId }); await handlers['open-window']();
+  },
+  // The notepad opens its form for a new task when it sees this.
+  'want-task': () => local.set({ wantTask: Date.now() }),
+  // color with all: every note gets it, and new ones too.
+  pad: async ({ pad, all }) => {
+    await inTurn(async () => {
+      const settings = await getSettings();
+      settings.pad = Thunder.cleanPad(pad, settings.pad); await local.set({ settings });
+      if (all) await local.set(Object.fromEntries(Object.entries(await local.get(null)).filter(([k]) => k.startsWith('note:')).map(([k, n]) => [k, { ...n, color: settings.pad.color }])));
+    });
+    return { ok: true };
+  },
   // The page could not show the card, so say it another way.
   'card-blocked': async () => notifyReminders((await readReminders()).reminders.filter((r) => r.deliveredAt && !r.seenAt)),
   spot: ({ x, pin }) => changeState((s) => { s.lastSpot = x; if (pin !== undefined) s.pin = pin; }),
@@ -225,7 +386,11 @@ chrome.tabs.onActivated.addListener(tellActive);
 chrome.windows.onFocusChanged.addListener((id) => { if (id !== chrome.windows.WINDOW_ID_NONE) tellActive(); });
 local.onChanged.addListener(async (changes) => {
   for (const key of Object.keys(changes)) if (key.startsWith('note:')) syncNote(key.slice(5));
+  const tasks = Object.entries(changes).filter(([k]) => k.startsWith('task:')).map(([, c]) => c);
+  // A note that is thrown away or brought back takes its little ones along.
+  if (tasks.length || Object.entries(changes).some(([k, c]) => k.startsWith('note:') && !c.newValue?.deletedAt !== !c.oldValue?.deletedAt)) { tellTasks(tasks.filter((c) => c.newValue?.doneAt && c.oldValue && !c.oldValue.doneAt).map((c) => c.newValue.id)); checkTasks(); }
   if (!changes.settings) return;
+  checkChat();
   const settings = await getSettings();
   for (const tab of await chrome.tabs.query({})) tell(tab.id, { type: 'settings', settings });
 });
@@ -240,8 +405,9 @@ chrome.commands.onCommand.addListener(async (command) => {
   else notify('blocked', 'No screenshot taken', 'Your buddy is not on this page. Chrome keeps extensions off some pages, and you may have hidden it.');
 });
 
-chrome.runtime.onInstalled.addListener(async ({ reason }) => {
-  if (reason === 'install') await changeState((s) => { s.lastAnnouncedHour = Thunder.hourKey(new Date()); });
+chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {
+  if (reason === 'install') { await changeState((s) => { s.lastAnnouncedHour = Thunder.hourKey(new Date()); }); chrome.tabs.create({ url: 'welcome/welcome.html' }); }
+  if (reason === 'update' && previousVersion !== chrome.runtime.getManifest().version) await local.set({ whatsNew: true });
   // Tabs that were already open do not get content scripts by themselves.
   const files = chrome.runtime.getManifest().content_scripts[0].js;
   for (const tab of await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] })) {
@@ -250,5 +416,5 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
 });
 
 // Runs whenever Chrome starts this worker, including at launch: catches anything missed while closed.
-schedule(); checkFocus();
-chrome.runtime.onStartup.addListener(() => { schedule(); checkFocus(); });
+schedule(); checkFocus(); checkChat(); checkTasks();
+chrome.runtime.onStartup.addListener(() => { schedule(); checkFocus(); checkChat(); checkTasks(); });

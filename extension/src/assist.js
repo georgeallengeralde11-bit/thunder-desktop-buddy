@@ -8,7 +8,14 @@
     const { el, icon, clamp } = T, layer = ui.layer, reader = T.createReader({ layer, view, listen });
     const btn = (label, fn, props = {}) => el('button', { className: 'btn', ...props, on: { click: fn } }, ...[].concat(label));
     const attempt = async (fn) => { try { await fn(); } catch (e) { ui.say(e.message, { bad: true }); } };
-    const headings = () => [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter((h) => h.textContent.trim() && shown(h));
+    // Many sites end a heading with a small link sign.
+    const title = (h) => h.textContent.trim().replace(/\s+/g, ' ').replace(/\s*[#¶§🔗]+$/u, '').trim();
+    const real = (h) => { const r = h.getBoundingClientRect(); return title(h) && shown(h) && r.width > 2 && r.height > 2; };
+    const headings = () => {
+      const all = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(real), body = all.filter((h) => !h.closest('nav,[role=navigation],[role=dialog]')), main = document.querySelector('main,[role=main]');
+      const inside = main ? body.filter((h) => h.tagName === 'H1' || main.contains(h)) : [];
+      return inside.length > 2 ? inside : body.length ? body : all;
+    };
 
     // --- Outline ---
     let rows = [];
@@ -27,7 +34,7 @@
       const list = headings();
       if (!list.length) throw new Error('This page has no headings to list.');
       const top = Math.min(...list.map((h) => +h.tagName[1]));
-      rows = list.slice(0, 300).map((h) => [h, el('button', { className: 'row', style: `padding-left:${6 + Math.min(4, +h.tagName[1] - top) * 14}px`, on: { click: () => { h.scrollIntoView({ behavior: still() ? 'auto' : 'smooth', block: 'start' }); setTimeout(() => flash(h), still() ? 50 : 600); } } }, h.textContent.trim().replace(/\s+/g, ' ').slice(0, 140))]);
+      rows = list.slice(0, 300).map((h) => [h, el('button', { className: 'row', style: `padding-left:${6 + Math.min(4, +h.tagName[1] - top) * 14}px`, on: { click: () => { h.scrollIntoView({ behavior: still() ? 'auto' : 'smooth', block: 'start' }); setTimeout(() => flash(h), still() ? 50 : 600); } } }, title(h).slice(0, 140))]);
       ui.openSheet('On this page', el('div', {}, ...rows.map(([, r]) => r)), { id: 'outline', onClose: () => { rows = []; } }); here();
     }
 
@@ -77,7 +84,7 @@
           el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin:10px 0' }, flip('Focus on one paragraph', 'focus'), flip('Hide distractions', 'hide')), btn('Back to normal', reading));
         if (at) [...box.querySelectorAll('button')].find((b) => b.textContent === at)?.focus({ preventScroll: true });
       }, box = el('div');
-      ui.openSheet('Reading', box, { id: 'reading' }); draw();
+      ui.openSheet('Reading', box, { id: 'reading', onClose: () => reader.beside(false) }); reader.beside(true); draw();
     }
 
     // --- Selected text ---

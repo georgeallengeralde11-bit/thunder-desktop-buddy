@@ -48,4 +48,21 @@ input[type=range] { width: 100%; accent-color: var(--ring); }
 .big { font-size: 46px; line-height: 56px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
 .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .keys button { padding: 10px 0; font-size: 16px; }
 .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 6px; } .picks button { padding: 6px 2px; font-size: 12px; } .picks canvas { display: block; margin: 0 auto 2px; width: 72px; image-rendering: pixelated; }
+.dressing { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; } .dressing > div { flex: 1; display: grid; gap: 7px; }
+.mirror { width: 168px; height: 160px; object-fit: cover; object-position: top; image-rendering: pixelated; background: var(--card); border: 2px solid var(--line); flex: none; }
+.swatches { display: flex; gap: 5px; margin-top: 8px; } .swatches button { flex: 1; min-width: 0; height: 26px; padding: 0; } .swatches button[aria-pressed=true] { outline: 3px solid var(--ring); outline-offset: 1px; }
+.swatches + .picks, .tabs + .picks { margin-top: 10px; } .picks button { white-space: normal; line-height: 15px; } .picks .soft { display: block; font-weight: 400; font-size: 11px; line-height: 14px; }
+.guide { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 0; } .guide dt { color: var(--soft); } .guide dd { margin: 0; font-weight: 700; }
+.plain { margin: 0 0 12px; padding-left: 18px; } .plain li { margin: 4px 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .picks button:hover:enabled canvas, .tiles button:hover:enabled svg { animation: hop .4s ease-out; } nav button:hover svg, .cmd:hover svg { animation: wiggle .4s ease-in-out; }
+}
+@keyframes hop { 30% { transform: translateY(-6px) scale(1.06, .96); } 65% { transform: translateY(0) scale(.95, 1.05); } }
+@keyframes wiggle { 25% { transform: rotate(-12deg); } 75% { transform: rotate(12deg); } }
 .bar { height: 12px; border: 2px solid var(--line); background: var(--card); } .bar i { display: block; height: 100%; background: var(--ring); }
+.stamp { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 2px dashed var(--soft); border-radius: 50%; flex: none; color: var(--soft); } .stamp.on { border: 2px solid var(--line); background: var(--hot); color: var(--ink); }
+.card { display: grid; grid-template-columns: repeat(5, 1fr); justify-items: center; gap: 9px 0; background: var(--card); border: 2px solid var(--line); padding: 12px 8px; }
+.tasks { margin-top: 0; } .tasks li { align-items: center; padding: 6px 0; }
+.present { display: flex; gap: 14px; align-items: center; margin-top: 12px; padding: 10px 14px; background: var(--card); border: 2px solid var(--line); } .present > :last-child { flex: 1; } .present strong, .present span { display: block; } .present button, .present .bar { margin: 7px 0 3px; } .present > svg { flex: none; }
+.prize { flex: none; width: 60px; height: 62px; image-rendering: pixelated; } span.prize { display: grid !important; place-items: center; } .prize.dim { filter: grayscale(1); opacity: .4; } .prize.shadow { filter: brightness(0) opacity(.75); } :root.dark .prize.shadow { filter: brightness(0) invert(.75); }
+@media (prefers-reduced-motion: no-preference) { .present > svg { animation: wiggle 1.2s ease-in-out infinite; } [data-got] .prize { animation: hop .6s ease-out; } }

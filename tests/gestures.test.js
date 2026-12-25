@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-for (const f of ['gestures', 'moods', 'defaults', 'actions', 'brain']) require(`../extension/src/${f}.js`);
+for (const f of ['gestures', 'moods', 'defaults', 'actions', 'brain', 'sounds', 'progress', 'games']) require(`../extension/src/${f}.js`);
 const T = globalThis.Thunder;
 function rig(off = []) {
   let now = 0, id = 0; const jobs = new Map(), seen = [];
@@ -48,4 +48,28 @@ test('brain: attends while the menu is open; tuning changes rest and sleep', () 
   const b = T.createBrain({ now: 0, random: () => 0.5 }); b.send('attend', 0, { on: true }); assert.equal(b.tick(100).activity, 'sit'); b.send('attend', 200, { on: false }); assert.equal(b.tick(300).activity, 'idle');
   b.send('tune', 300, T.tuning({ personality: 'sleepy', frequency: 'off' })); for (let t = 400; t < 25000; t += 100) assert.equal(b.tick(t).activity, 'idle');
   let last; for (let t = 25000; t < 28000; t += 100) last = b.tick(t).activity; assert.equal(last, 'sleep');
+});
+
+test('tricks: every one is a real activity with an action and a menu place, and calm people get fewer', () => {
+  for (const act of Object.keys(T.TRICKS)) { assert.ok(T.ACTIVITIES.includes(act), act); if (!['giggle', 'sneeze'].includes(act)) { assert.ok(T.action(act), act); assert.ok([...T.MENUS['tricks-menu'], ...T.EXTRA_TRICKS].includes(act), act); } }
+  for (const id of T.EXTRA_TRICKS) assert.ok(T.GIFTS[`trick:${id}`], id); for (const id of Object.keys(T.GAMES)) assert.ok(T.MENUS['games-menu'].includes(`game-${id}`), id); for (const k of Object.keys(T.GIFTS)) if (k.startsWith('hover:')) assert.ok(T.HOVERS[k.slice(6)], k);
+  for (const m of Object.values(T.MENUS)) { assert.equal(m.length % 3, 0); for (const id of m) assert.ok(T.action(id), id); }
+  const w = (personality) => T.tuning({ personality, frequency: 'normal' }).weights; assert.equal(w('professional').ball, 0); assert.equal(w('balanced').ball, 1); assert.equal(w('playful').ball, 2); assert.equal(w('energetic').ball, 2); assert.equal(w('energetic').sing, 1);
+});
+test('brain: tricks happen by themselves, but never the jumpy ones when asked to stay put', () => {
+  for (const on of [false, true]) {
+    let n = 0, now = 0; const b = T.createBrain({ now: 0, random: () => (n = (n + 0.137) % 1) }), seen = new Set(); b.send('quiet', now, { on });
+    for (; now < 7200000; now += 200) { b.send('input', now); seen.add(b.tick(now).activity); }
+    for (const a of ['wave', 'giggle', 'peekaboo', 'sing', 'snack', 'sneeze']) assert.ok(seen.has(a), a); for (const a of ['ball', 'exercise', 'flip']) assert.equal(seen.has(a), !on, a);
+  }
+});
+test('moods: varied tricks get their own length, and quiet settings silence the small answers', () => {
+  let n = 0; const m = T.createMoods({ random: () => (n = (n + 0.4) % 1) }), tune = T.tuning({ personality: 'balanced', frequency: 'normal' }), acts = new Set();
+  for (let i = 0; i < 12; i++) { const r = m.feel('playful', i * 30000, tune); assert.equal(r.ms, T.TRICKS[r.act]); acts.add(r.act); } assert.equal(acts.size, 3);
+  const off = T.tuning({ personality: 'balanced', frequency: 'off' }); for (const k of ['hover', 'linger', 'copied', 'music', 'back']) assert.equal(T.createMoods({ random: () => 0 }).feel(k, 0, off), null, k); assert.ok(T.createMoods().feel('dizzy', 0, off));
+});
+test('sounds: every activity has one that can be played, and each voice is different', () => {
+  const voices = new Set(); for (const [who, v] of Object.entries(T.VOICES)) voices.add(JSON.stringify(v)); assert.equal(voices.size, 9);
+  for (const name of [...Object.values(T.ACT_SOUNDS), 'voice', 'pop', 'tick', 'shutter', 'lift', 'land', 'whoosh', 'happy', 'curious', 'proud', 'surprised', 'playful']) for (const who of Object.keys(T.VOICES)) { const s = T.soundOf(name, who); assert.ok(s?.length, name); for (const [wave, a, b, len, loud, start] of s) assert.ok(wave && a > 0 && b > 0 && a < 8000 && b < 8000 && len > 0 && len < 1 && loud > 0 && loud < 1.6 && start >= 0 && start < 5, `${name} ${who}`); }
+  for (const [act, name] of Object.entries(T.ACT_SOUNDS)) if (T.TRICKS[act]) for (const s of T.soundOf(name, 'mochi')) assert.ok((s[5] + s[3]) * 1000 < T.TRICKS[act] + 300, `${act} sound ends in time`);
 });

@@ -1,7 +1,7 @@
 (() => {
   const T = globalThis.Thunder, P = T.panel, { el, icon } = T;
   P.view('tools', { title: 'Tools', show(box) {
-    const tiles = ['screenshot', 'calculator', 'text-tools', 'qr-code', 'page-outline', 'page-info', 'inspect-element', 'reading-mode', 'tabs', 'timer', 'photo', 'achievements'].map(T.action);
+    const tiles = ['screenshot', 'screenshot-page', 'screenshot-area', 'calculator', 'text-tools', 'qr-code', 'page-outline', 'page-info', 'inspect-element', 'reading-mode', 'tabs', 'timer', 'photo', 'achievements', 'guide'].map(T.action);
     box.append(el('div', { className: 'tiles' }, ...tiles.map((a) => P.button([icon(a.icon, 24), a.label], () => P.run(a.id), { title: a.about }))));
   } });
 

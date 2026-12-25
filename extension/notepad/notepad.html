@@ -8,16 +8,36 @@
   <div class="rings" aria-hidden="true"></div>
   <header>
     <button id="show-list">All notes</button>
-    <button id="new">New note</button>
+    <span id="page-no"></span>
+    <button id="style" aria-expanded="false" aria-controls="style-box">Style</button>
     <button id="hide">Hide</button>
   </header>
+  <nav id="strip" aria-label="Your notes">
+    <button id="before" aria-label="Previous note">‹</button>
+    <div id="tabs" role="tablist" aria-label="Notes"></div>
+    <button id="after" aria-label="Next note">›</button>
+    <button id="new" aria-label="New note" title="New note">+</button>
+  </nav>
+  <section id="style-box" aria-label="Notepad style" hidden>
+    <fieldset><legend>Colour of this note</legend><div id="colors" class="swatches"></div><button id="color-all" type="button">Use for all notes</button></fieldset>
+    <fieldset><legend>Paper</legend><div id="papers" class="chips"></div></fieldset>
+    <fieldset><legend>Letters</legend><div id="fonts" class="chips"></div></fieldset>
+    <fieldset><legend>Size</legend><div class="sizes"><button id="smaller" type="button" aria-label="Smaller letters">A−</button><output id="size"></output><button id="bigger" type="button" aria-label="Bigger letters">A+</button><span>or Shift + scroll</span></div></fieldset>
+  </section>
   <main id="note-view">
     <input id="title" aria-label="Title" placeholder="Title" maxlength="200" autocomplete="off">
     <div id="page"><a id="page-link" target="_blank" rel="noreferrer" hidden></a><button id="page-tie"></button></div>
     <textarea id="body" aria-label="Note" placeholder="Write something down. For a reminder, start a line with @3pm"></textarea>
     <ul id="reminders" aria-label="Reminders"></ul>
+    <ul id="tasks" aria-label="Scheduled tasks"></ul>
     <ul id="checklist" aria-label="Checklist"></ul>
-    <form id="add-item"><input id="new-item" aria-label="New checklist item" placeholder="Add a checklist item" autocomplete="off"><button>Add</button></form>
+    <form id="add-item"><input id="new-item" aria-label="New checklist item" placeholder="Add a checklist item" autocomplete="off"><button>Add</button><button id="schedule" type="button" aria-expanded="false" aria-controls="task-form">Schedule</button></form>
+    <form id="task-form" hidden>
+      <p id="task-about">Schedule a task</p>
+      <input id="task-text" aria-label="Task" placeholder="What needs doing?" maxlength="300" autocomplete="off">
+      <div><select id="task-when" aria-label="Time for the task"></select><input id="task-at" type="datetime-local" aria-label="Day and time" hidden></div>
+      <div><button id="task-ok">Hatch an egg</button><button id="task-no" type="button">Cancel</button></div>
+    </form>
   </main>
   <main id="list-view" hidden>
     <input id="search" type="search" aria-label="Search notes" placeholder="Search notes">
@@ -26,6 +46,8 @@
   </main>
   <footer><span id="status" role="status"></span><button id="undo" hidden>Undo</button><button id="delete">Delete</button><button id="export" hidden>Export all</button></footer>
 </div>
+<script src="../src/defaults.js"></script>
 <script src="../src/notes-store.js"></script>
+<script src="../src/tasks.js"></script>
 <script src="notepad.js"></script>
 </html>

@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { URL_, ctx, sw, extId, wait, fresh, notepad, shot, center, stored, notes, check, openPad, set, plan, finish } from './harness.mjs';
-plan(36);
+plan(37);
 
 await check('first visit: drops in and lands', async () => {
   const [page, t] = await fresh(); const l = await t.look();
@@ -192,6 +192,16 @@ await check('Mochi tips a cup and Pip catches a fly', async () => {
     await t.until((l) => l.support === 'one'); await page.mouse.move(1100, 60); await wait(1500);
     await t.send('start', { activity: 'signature' }); await t.until((l) => l.doing === 'signature'); let at = 0;
     for (const [i, ms] of times.entries()) { await wait(Math.max(0, ms - at - 60)); at = ms; await shot(page, `${id}-${i}`); }
+    await t.until((l) => l.doing === 'idle', 5000);
+  }
+});
+await check('Clover, Pebble, Maple, Boba and Sunny each show up, get about and do their own trick', async () => {
+  const [page, t] = await fresh(); await page.mouse.move(1100, 60);
+  for (const [name, times] of [['Clover', [900, 1700]], ['Pebble', [700, 1700]], ['Maple', [700, 1900]], ['Boba', [1000, 1700]], ['Sunny', [650, 1000]]]) {
+    await choose(name.toLowerCase()); await t.until((l) => l.name === name && l.shown && l.support && l.doing !== 'fall');
+    await t('Thunder.buddy.body.x = 500'); await t.send('start', { activity: 'walk' }); const { x } = await t.look(); await t.until((l) => l.doing === 'walk' && Math.abs(l.x - x) > 15, 8000, `${name} walks`); await t.send('arrived');
+    await t.until((l) => l.lift === 0); await t.send('start', { activity: 'signature' }); await t.until((l) => l.doing === 'signature'); let at = 0;
+    for (const [i, ms] of times.entries()) { await wait(Math.max(0, ms - at - 60)); at = ms; await shot(page, `${name.toLowerCase()}-${i}`); }
     await t.until((l) => l.doing === 'idle', 5000);
   }
 });
