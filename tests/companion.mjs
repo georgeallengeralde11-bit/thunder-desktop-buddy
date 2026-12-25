@@ -16,7 +16,7 @@ const drag = async (page, from, to, slow = true) => { await page.mouse.move(...f
 
 await check('a click opens the menu, which fits, works by keyboard and closes three ways', async () => {
   const [page, t] = await fresh(); await page.mouse.click(...await center(t)); await t.until((l) => l.menu); await wait(250); await shot(page, 'menu');
-  assert.equal(await t('Thunder.buddy.root.querySelectorAll(".menu button").length'), 9);
+  assert.equal(await t('Thunder.buddy.root.querySelectorAll(".menu button").length'), 12);
   await page.keyboard.press('Escape'); await t.until((l) => !l.menu);
   await page.mouse.click(...await center(t)); await t.until((l) => l.menu); await page.mouse.click(200, 300); await t.until((l) => !l.menu);
   await wait(400); await page.mouse.click(...await center(t)); await t.until((l) => l.menu);

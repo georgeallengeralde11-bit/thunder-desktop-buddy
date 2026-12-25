@@ -2,7 +2,7 @@
 (() => {
   const T = globalThis.Thunder, { el, icon } = T, $ = (id) => document.getElementById(id), local = chrome.storage.local;
   const views = {}, embedded = window.top !== window;
-  const NAV = [['backpack', 'Backpack', 'bag'], ['tools', 'Tools', 'target'], ['timer', 'Timer', 'clock'], ['commands', 'Search', 'command'], ['settings', 'Settings', 'gear']];
+  const NAV = [['backpack', 'Backpack', 'bag'], ['team', 'Team', 'people'], ['tools', 'Tools', 'target'], ['timer', 'Timer', 'clock'], ['commands', 'Search', 'command'], ['settings', 'Settings', 'gear']];
   let cleanup = null, settings = null, noteTimer = 0, turn = 0;
 
   // In a page, that page's tab. In our own window, the tab last used.
@@ -24,12 +24,10 @@
     try: (fn) => async (e) => { try { await fn(e); } catch (x) { P.say(x.message || 'That did not work.', true); } },
     button: (label, fn, props = {}) => el('button', { type: 'button', ...props, on: { click: P.try(fn) } }, ...[].concat(label)),
     copy: async (text, done = 'Copied.') => {
-      try { await navigator.clipboard.writeText(text); } catch {
-        const box = el('textarea', { value: text }); document.body.append(box); box.select(); const ok = document.execCommand('copy'); box.remove();
-        if (!ok) throw new Error('Chrome would not let me copy that.');
-      }
-      P.say(done);
+      await T.copyText(text); P.say(done);
     },
+    // Two presses to delete, so nothing goes by accident.
+    remover: (label, fn) => { let sure = 0; const b = P.button(icon('trash', 14), async () => { if (!sure) { b.append(' Sure?'); sure = setTimeout(() => { sure = 0; b.replaceChildren(icon('trash', 14)); }, 3000); return; } clearTimeout(sure); await fn(); }, { 'aria-label': `Delete ${label}`, title: 'Delete' }); return b; },
     empty: (text, ...more) => el('div', { className: 'empty' }, el('p', {}, text), ...more),
     when: (ms) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }),
     download: (blob, name) => { const a = el('a', { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); },

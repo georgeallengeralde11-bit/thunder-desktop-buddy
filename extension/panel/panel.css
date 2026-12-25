@@ -66,3 +66,12 @@ input[type=range] { width: 100%; accent-color: var(--ring); }
 .present { display: flex; gap: 14px; align-items: center; margin-top: 12px; padding: 10px 14px; background: var(--card); border: 2px solid var(--line); } .present > :last-child { flex: 1; } .present strong, .present span { display: block; } .present button, .present .bar { margin: 7px 0 3px; } .present > svg { flex: none; }
 .prize { flex: none; width: 60px; height: 62px; image-rendering: pixelated; } span.prize { display: grid !important; place-items: center; } .prize.dim { filter: grayscale(1); opacity: .4; } .prize.shadow { filter: brightness(0) opacity(.75); } :root.dark .prize.shadow { filter: brightness(0) invert(.75); }
 @media (prefers-reduced-motion: no-preference) { .present > svg { animation: wiggle 1.2s ease-in-out infinite; } [data-got] .prize { animation: hop .6s ease-out; } }
+/* My Team */
+.face { display: block; flex: none; width: 32px; height: 38px; background-repeat: no-repeat; image-rendering: pixelated; }
+.items.people > li { padding: 0; } .items .person { display: flex; gap: 10px; align-items: center; width: 100%; align-self: stretch; text-align: left; white-space: normal; border-color: transparent; background: none; padding: 9px 4px; font-weight: 400; }
+.person strong, .person .soft, .person .late { display: block; overflow-wrap: anywhere; } .late { color: var(--bad); font-weight: 700; } .person:hover .late, .person:hover .soft { color: inherit; }
+.items .task > div > * { display: block; } .items .task .line { display: flex; }
+.field { display: block; margin: 0 0 10px; } .field > :last-child { margin-top: 3px; }
+.follow { margin-top: 8px; } .follow textarea { min-height: 118px; } .follow .line { margin-top: 6px; }
+form.box { background: var(--card); border: 2px solid var(--line); padding: 10px 12px; margin: 8px 0; display: grid; gap: 8px; } form.box .line { flex-wrap: wrap; } form.box .line > select, form.box .line > input { width: auto; flex: 1; min-width: 0; }
+input[type=date], input[type=datetime-local] { background: var(--card); border: 2px solid var(--line); padding: 4px 8px; } .log > li { align-items: start; } .log .grow { white-space: pre-wrap; overflow-wrap: anywhere; }

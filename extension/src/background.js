@@ -1,4 +1,4 @@
-importScripts('defaults.js', 'clock.js', 'reminders.js', 'notes-store.js', 'backpack-store.js', 'shots.js', 'pomodoro.js', 'tasks.js', 'progress.js', 'backup.js', 'lines.js', 'chat.js');
+importScripts('defaults.js', 'clock.js', 'reminders.js', 'notes-store.js', 'backpack-store.js', 'shots.js', 'pomodoro.js', 'tasks.js', 'team.js', 'progress.js', 'backup.js', 'lines.js', 'chat.js');
 const NORMAL = { windowTypes: ['normal'] };
 const local = chrome.storage.local;
 
@@ -68,15 +68,15 @@ const syncNote = (id) => inTurn(async () => {
 
 // --- Scheduled tasks. Their words go to our own screens only; a page gets just enough to draw the little ones. ---
 const taskKey = (id) => `task:${id}`;
-async function readTasks() {
-  const all = await local.get(null), live = (t) => { const n = all[`note:${t.noteId}`]; return !!n && !n.deletedAt; };
-  return Object.entries(all).filter(([k, t]) => k.startsWith('task:') && live(t)).map(([, t]) => t);
-}
+const readTasks = async () => Thunder.liveTasks(await local.get(null));
 const littles = async () => (await readTasks()).filter((t) => !t.doneAt).sort((a, b) => a.due - b.due).map(Thunder.littleOf);
 const saveTasks = (list) => local.set(Object.fromEntries(list.map((t) => [taskKey(t.id), t])));
 // left: those that were just finished, so they can say goodbye.
 async function tellTasks(left = []) { const list = await littles(); for (const tab of await chrome.tabs.query({ active: true })) tell(tab.id, { type: 'littles', list, left }); }
-const notifyTask = (t, now) => notify(taskKey(t.id), t.text, now < t.due ? `Due ${clockTime(t.due)}, ${Thunder.dueText(t, now)}` : `This was due ${clockTime(t.due)}`);
+async function notifyTask(t, now) {
+  const person = t.person && (await local.get(personKey(t.person)))[personKey(t.person)];
+  notify(taskKey(t.id), t.text, `${person ? `With ${person.name}. ` : ''}${now < t.due ? `Due ${clockTime(t.due)}, ${Thunder.dueText(t, now)}` : `This was due ${clockTime(t.due)}`}`);
+}
 function checkTasks() {
   return inTurn(async () => {
     const now = Date.now(), { soon, due, lost, next } = Thunder.taskNews(await readTasks(), now);
@@ -105,6 +105,32 @@ const changeTask = (id, change) => inTurn(async () => {
   return next;
 });
 
+// --- The team. Names and notes stay on our own screens; a page hears only that a check-in is due. ---
+const personKey = (id) => `person:${id}`;
+function checkTeam() {
+  return inTurn(async () => {
+    const now = Date.now(), { due, next } = Thunder.teamNews((await getSettings()).checkins ? Thunder.peopleIn(await local.get(null)) : [], now);
+    if (next) await chrome.alarms.create('team', { when: next }); else await chrome.alarms.clear('team');
+    if (!due.length) return;
+    await local.set(Object.fromEntries(due.map((p) => [personKey(p.id), { ...p, nudgedAt: now }])));
+    if (!await showOnPage({ type: 'check-in', count: due.length })) notify('check-in', due.length === 1 ? `Time to catch up with ${due[0].name}` : `Time to catch up with ${due.length} people`, due.length === 1 ? `${Thunder.metText(due[0], now)}.` : due.map((p) => p.name).join(', '));
+  });
+}
+const changePerson = (id, change) => inTurn(async () => {
+  const p = (await local.get(personKey(id)))[personKey(id)];
+  if (!p) throw new Error('That person is no longer on your team.');
+  const next = change(p); await local.set({ [personKey(id)]: { ...next, updatedAt: Date.now() } });
+  return { ok: true };
+});
+// Tasks given from My Team need a note to live in: one for each person.
+async function teamNote(person) {
+  const old = person.noteId && await notes.get(person.noteId);
+  if (old && !old.deletedAt) return old.id;
+  const { id } = await notes.create({ title: `Tasks for ${person.name}` });
+  await local.set({ [personKey(person.id)]: { ...person, noteId: id } });
+  return id;
+}
+
 const getFocus = async () => (await local.get('focus')).focus ?? null;
 const tellFocus = async (focus) => { for (const tab of await chrome.tabs.query({ active: true })) tell(tab.id, { type: 'focus', focus }); };
 function checkFocus() {
@@ -124,9 +150,10 @@ function checkFocus() {
     if (worked) award('focus');
   });
 }
-chrome.alarms.onAlarm.addListener(({ name }) => (name === 'focus' ? checkFocus() : name === 'tasks' ? checkTasks() : name === 'chat' ? checkChat() : schedule()));
+chrome.alarms.onAlarm.addListener(({ name }) => (name === 'focus' ? checkFocus() : name === 'tasks' ? checkTasks() : name === 'team' ? checkTeam() : name === 'chat' ? checkChat() : schedule()));
 chrome.notifications.onClicked.addListener(async (id) => {
   chrome.notifications.clear(id);
+  if (id === 'check-in') return void handlers['open-window']({ view: 'team' });
   if (id.startsWith('task:')) { const t = (await local.get(id))[id]; if (t) { await local.set({ openNote: t.noteId }); handlers['open-window'](); } return; }
   if (!id.startsWith('reminder:')) return;
   const r = (await local.get(id))[id];
@@ -143,7 +170,7 @@ async function isActive(tab) {
 }
 const tell = (tabId, message) => chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(() => null);
 const backpack = Thunder.createBackpack(local), notes = Thunder.createNotesStore(local);
-const PRIVATE = new Set(['shot', 'shot-save', 'shot-remove', 'restore', 'restore-shot', 'task-add', 'task-done', 'task-more', 'task-text', 'task-remove', 'pad']);
+const PRIVATE = new Set(['shot', 'shot-save', 'shot-remove', 'restore', 'restore-shot', 'task-add', 'task-done', 'task-more', 'task-text', 'task-remove', 'task-give', 'task-followed', 'person-save', 'person-met', 'person-unmet', 'person-remove', 'pad']);
 const changeSettings = (change) => inTurn(async () => { await local.set({ settings: { ...await getSettings(), ...change } }); });
 const award = (what) => inTurn(async () => {
   const { progress, news, gifts, big } = Thunder.award((await local.get('progress')).progress, what);
@@ -334,11 +361,13 @@ const handlers = {
     if (action === 'later') { r.dueAt = Date.now() + SNOOZE; delete r.deliveredAt; } else r.seenAt = Date.now();
     await save([r]); chrome.notifications.clear(reminderKey(id));
   }).then(schedule),
-  'task-add': ({ noteId, text, due }) => inTurn(async () => {
+  'task-add': ({ noteId, text, due, person: id }) => inTurn(async () => {
     const now = Date.now(), words = String(text ?? '').trim().slice(0, 300);
     if (!words) throw new Error('Write what the task is first.');
     if (!(due > now)) throw new Error('That time has already passed.');
-    await saveTasks([Thunder.newTask({ id: crypto.randomUUID(), noteId, text: words, due, who: (await getSettings()).characterId }, now)]);
+    const person = id && (await local.get(personKey(id)))[personKey(id)];
+    if (id && !person) throw new Error('That person is no longer on your team.');
+    await saveTasks([Thunder.newTask({ id: crypto.randomUUID(), noteId: noteId ?? await teamNote(person), text: words, due, who: person?.who ?? (await getSettings()).characterId, person: person?.id }, now)]);
     return { ok: true };
   }),
   // Points come once for each task, and only while its little one is still around.
@@ -351,6 +380,39 @@ const handlers = {
   'task-more': async ({ id, due }) => { if (!(due > Date.now())) throw new Error('That time has already passed.'); await changeTask(id, (t) => Thunder.moveTask(t, due, Date.now())); return { ok: true }; },
   'task-text': async ({ id, text }) => { const words = String(text ?? '').trim().slice(0, 300); if (words) await changeTask(id, (t) => ({ ...t, text: words })); return { ok: true }; },
   'task-remove': ({ id }) => inTurn(async () => { await local.remove(taskKey(id)); chrome.notifications.clear(taskKey(id)); return { ok: true }; }),
+  // Hand it to somebody, or take it back.
+  'task-give': async ({ id, person: to }) => {
+    const person = to && (await local.get(personKey(to)))[personKey(to)], { characterId } = await getSettings();
+    if (to && !person) throw new Error('That person is no longer on your team.');
+    await changeTask(id, ({ person: _, followedAt, ...t }) => ({ ...t, who: person?.who ?? characterId, ...(person ? { person: to } : {}) }));
+    return { ok: true };
+  },
+  'task-followed': async ({ id }) => { await changeTask(id, (t) => ({ ...t, followedAt: Date.now() })); return { ok: true }; },
+  // With an id, only what is given changes. Without one, somebody joins.
+  'person-save': async ({ id, ...given }) => {
+    if ('name' in given && !String(given.name ?? '').trim()) throw new Error('Write their name first.');
+    if (!id) {
+      const now = Date.now(), person = Thunder.cleanPerson(given, { id: crypto.randomUUID(), since: now, updatedAt: now, meets: [] });
+      if (!person.name) throw new Error('Write their name first.');
+      await inTurn(() => local.set({ [personKey(person.id)]: person }));
+      return { ok: true, id: person.id };
+    }
+    await changePerson(id, (p) => Thunder.cleanPerson(given, p));
+    if (given.who) await inTurn(async () => { const { who } = (await local.get(personKey(id)))[personKey(id)], mine = (await readTasks()).filter((t) => t.person === id && !t.doneAt); if (mine.length) await saveTasks(mine.map((t) => ({ ...t, who }))); });
+    return { ok: true, id };
+  },
+  'person-met': async ({ id, at, text }) => {
+    if (!(at > 0 && at <= Date.now())) throw new Error('Pick today or a day that has passed.');
+    return changePerson(id, ({ nudgedAt, ...p }) => ({ ...p, meets: [{ id: crypto.randomUUID(), at, text: String(text ?? '').trim().slice(0, 5000) }, ...p.meets].sort((a, b) => b.at - a.at).slice(0, Thunder.MEETS) }));
+  },
+  'person-unmet': ({ id, meet }) => changePerson(id, (p) => ({ ...p, meets: p.meets.filter((m) => m.id !== meet) })),
+  // Their tasks stay, and are yours again.
+  'person-remove': ({ id }) => inTurn(async () => {
+    const theirs = Object.values(await local.get(null)).filter((t) => t?.person === id && t.noteId);
+    if (theirs.length) await saveTasks(theirs.map(({ person, followedAt, ...t }) => t));
+    await local.remove(personKey(id));
+    return { ok: true };
+  }),
   // The page could not show the card of a little one: open its note if it was clicked, or tell in a notification.
   'task-blocked': async ({ id, clicked }) => {
     const t = (await local.get(taskKey(id)))[taskKey(id)];
@@ -389,8 +451,9 @@ local.onChanged.addListener(async (changes) => {
   const tasks = Object.entries(changes).filter(([k]) => k.startsWith('task:')).map(([, c]) => c);
   // A note that is thrown away or brought back takes its little ones along.
   if (tasks.length || Object.entries(changes).some(([k, c]) => k.startsWith('note:') && !c.newValue?.deletedAt !== !c.oldValue?.deletedAt)) { tellTasks(tasks.filter((c) => c.newValue?.doneAt && c.oldValue && !c.oldValue.doneAt).map((c) => c.newValue.id)); checkTasks(); }
+  if (Object.keys(changes).some((k) => k.startsWith('person:'))) checkTeam();
   if (!changes.settings) return;
-  checkChat();
+  checkChat(); checkTeam();
   const settings = await getSettings();
   for (const tab of await chrome.tabs.query({})) tell(tab.id, { type: 'settings', settings });
 });
@@ -416,5 +479,5 @@ chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {
 });
 
 // Runs whenever Chrome starts this worker, including at launch: catches anything missed while closed.
-schedule(); checkFocus(); checkChat(); checkTasks();
-chrome.runtime.onStartup.addListener(() => { schedule(); checkFocus(); checkChat(); checkTasks(); });
+schedule(); checkFocus(); checkChat(); checkTasks(); checkTeam();
+chrome.runtime.onStartup.addListener(() => { schedule(); checkFocus(); checkChat(); checkTasks(); checkTeam(); });

@@ -34,8 +34,8 @@ await new Promise((r) => server.once('listening', r));
 const URL_ = `http://localhost:${server.address().port}`;
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'thunder-'));
-const ctx = await chromium.launchPersistentContext(profile, { channel: 'chromium', viewport: { width: 1200, height: 800 }, deviceScaleFactor: 1,
-  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+const ctx = await chromium.launchPersistentContext(profile, { channel: 'chromium', viewport: { width: 1200, height: 800 }, deviceScaleFactor: +(process.env.DSF ?? 1),
+  args: [...(process.env.DSF ? [`--force-device-scale-factor=${process.env.DSF}`] : []), `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker');
 const extId = new URL(sw.url()).host;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

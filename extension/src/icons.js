@@ -49,6 +49,7 @@
     grid: 'M2 0h1v1h-1zM6 0h1v1h-1zM2 1h1v1h-1zM6 1h1v1h-1zM0 2h9v1h-9zM2 3h1v1h-1zM6 3h1v1h-1zM2 4h1v1h-1zM6 4h1v1h-1zM2 5h1v1h-1zM6 5h1v1h-1zM0 6h9v1h-9zM2 7h1v1h-1zM6 7h1v1h-1zM2 8h1v1h-1zM6 8h1v1h-1z',
     wand: 'M7 0h1v1h-1zM2 1h1v1h-1zM6 1h3v1h-3zM5 2h1v1h-1zM7 2h1v1h-1zM4 3h2v1h-2zM3 4h2v1h-2zM8 4h1v1h-1zM2 5h2v1h-2zM1 6h2v1h-2zM6 6h1v1h-1zM0 7h2v1h-2zM0 8h1v1h-1z',
     juggle: 'M3 0h2v1h-2zM3 1h2v1h-2zM0 3h2v1h-2zM7 3h2v1h-2zM0 4h2v1h-2zM7 4h2v1h-2zM1 6h1v1h-1zM7 6h1v1h-1zM1 7h2v1h-2zM6 7h2v1h-2zM2 8h2v1h-2zM5 8h2v1h-2z',
+    people: 'M1 0h2v1h-2zM6 0h2v1h-2zM1 1h2v1h-2zM6 1h2v1h-2zM0 3h4v1h-4zM5 3h4v1h-4zM0 4h4v1h-4zM5 4h4v1h-4zM0 5h4v1h-4zM5 5h4v1h-4zM0 6h4v1h-4zM5 6h4v1h-4zM1 7h2v1h-2zM6 7h2v1h-2zM1 8h2v1h-2zM6 8h2v1h-2z',
     folder: 'M0 1h4v1h-4zM0 2h1v1h-1zM4 2h5v1h-5zM0 3h1v1h-1zM8 3h1v1h-1zM0 4h1v1h-1zM8 4h1v1h-1zM0 5h1v1h-1zM8 5h1v1h-1zM0 6h1v1h-1zM8 6h1v1h-1zM0 7h9v1h-9z',
   };
   T.icon = (name, size = 18) => {

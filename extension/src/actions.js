@@ -8,6 +8,7 @@
     A('screenshot-area', 'Part of page', 'crop', 'Draw a box and take a picture of that', 'screenshot area region crop selection capture'),
     A('open-notes', 'Notes', 'note', 'Open or hide the notepad', 'open notes write'),
     A('schedule-task', 'Schedule a task', 'clock', 'Give something a time, and an egg starts to grow', 'schedule task reminder deadline due egg little one'),
+    A('my-team', 'My Team', 'people', 'The people you lead, one-on-ones and who has which task', 'team people leader manager delegate one-on-one 1:1 check-in follow up'),
     A('save-page', 'Save page', 'save', 'Put this page in the backpack', 'reading list bookmark'),
     A('copy-url', 'Copy URL', 'link', 'Copy this page\'s address', 'copy url address link'),
     A('toggle-timer', 'Focus timer', 'clock', 'Start, pause or resume a focus session', 'start timer pomodoro'),
@@ -50,7 +51,7 @@
   ];
   T.action = (id) => T.ACTIONS.find((a) => a.id === id);
   T.MENUS = {
-    menu: ['screenshot', 'open-notes', 'save-page', 'copy-url', 'toggle-timer', 'open-backpack', 'reading-mode', 'page-outline', 'settings'],
+    menu: ['screenshot', 'open-notes', 'save-page', 'copy-url', 'toggle-timer', 'open-backpack', 'my-team', 'schedule-task', 'reading-mode', 'page-outline', 'command-center', 'settings'],
     'tools-menu': ['command-center', 'screenshot-page', 'screenshot-area', 'calculator', 'text-tools', 'qr-code', 'page-info', 'inspect-element', 'tabs', 'timer', 'photo', 'guide'],
     'tricks-menu': ['wave', 'flip', 'ball', 'sing', 'snack', 'exercise', 'peekaboo', 'dance', 'signature'],
     'games-menu': ['game-catch', 'game-hide', 'game-copy', 'game-rps', 'game-oxo', 'achievements'],
