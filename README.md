@@ -2,7 +2,9 @@
 
 ![Thunder thinking beside the notepad, climbing, sitting on a card, showing the time, sleeping and working](docs/thunder-preview.png)
 
-A pixel art buddy who lives on the pages you visit and keeps your notes. Choose Thunder the storm-cloud puppy, Mochi the cat or Pip the frog in the toolbar popup. He also takes screenshots, keeps a backpack of pages, text and links, times your focus and helps you read.
+A pixel art buddy who lives on the pages you visit and keeps your notes. Choose one of eight in the toolbar popup: Thunder the storm-cloud puppy, Mochi the cat, Pip the frog, Clover the bunny, Pebble the penguin, Maple the red panda, Boba the axolotl or Sunny the duckling. He also takes screenshots, keeps a backpack of pages, text and links, times your focus and helps you read.
+
+![Clover, Pebble, Maple, Boba and Sunny doing their tricks, being petted and asleep in pyjamas](docs/new-friends-preview.png)
 
 ![The quick menu, the backpack and reading mode](docs/companion-preview.png)
 

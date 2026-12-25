@@ -89,6 +89,11 @@
       },
     };
 
+    const disc = (x, y, r, colour) => { for (let j = -Math.floor(r); j <= r; j++) { const w = Math.floor(Math.sqrt(r * r - j * j + 0.5)); dot(x - w, y + j, 2 * w + 1, 1, colour); } };
+    const flake = (x, y, big) => { if (big) { for (const [i, j, w, h] of [[-3, -1, 7, 3], [-1, -3, 3, 7], [-2, -2, 5, 5]]) dot(x + i, y + j, w, h, LINE); dot(x - 2, y, 5, 1, '#fff'); dot(x, y - 2, 1, 5, '#fff'); dot(x - 1, y - 1, 3, 3, '#dff1ff'); } else { dot(x - 1, y, 3, 1, '#6fa8e6'); dot(x, y - 1, 1, 3, '#6fa8e6'); dot(x, y, 1, 1, '#fff'); } };
+
+    const LEAF = ['......r......', '.....rrr.....', '.r...ryr...r.', '.rrr.ryr.rrr.', '..rrrryrrrr..', 'r..rrryrrr..r', 'rrryrryrryrrr', '.rrryryryrrr.', '...rryyyrr...', '..rrrryrrrr..', '......y......', '......y......'];
+
     // Drawn in front of the character and turned with it. x grows the way it faces.
     const props = {
       cup(t) {
@@ -107,6 +112,32 @@
         if (caught) for (const [w, c] of [[4, LINE], [2, '#f58fa8']]) for (let i = 0; i <= 40; i++) dot(mx + (x - mx) * i / 40 - w / 2 + 1, my + (y - my) * i / 40 - w / 2 + 1, w, w, c);
         const up = Math.floor(t / 60) % 2;
         dot(x - 3, y - 2 - up, 2, 2, '#dcecff'); dot(x + 2, y - 2 - up, 2, 2, '#dcecff'); dot(x - 1, y - 1, 3, 3, LINE);
+      },
+      // The carrot itself is part of the drawing; these are the crumbs.
+      carrot(t) { if (t > 480 && t < 2450) for (let i = 0; i < 4; i++) { const p = (t / 660 + i / 4) % 1; dot(42 + (i - 1.5) * (4 + p * 7), 60 + p * 16, 2, 2, i % 2 ? '#ff9440' : '#dd6a22'); } },
+      snow(t) {
+        for (let i = 0; i < 9; i++) { const p = (t / 2600 + (i * 0.37) % 1) % 1; g.globalAlpha = Math.min(1, 4 * (1 - p)); flake(6 + (i * 31) % 72 + Math.round(Math.sin(p * 8 + i) * 2), Math.round(p * 74)); }
+        g.globalAlpha = 1;
+        if (t < 1200) flake(Math.round(42 + Math.sin(t / 190) * 9 * (1 - t / 1200)), Math.round(8 + t / 1200 * 47), true);     // the one he is after
+      },
+      leaf(t) {
+        const p = Math.min(1, t / 1200), y = 6 + p * 30 - (t > 1600 ? Math.abs(Math.sin((t - 1600) / 190)) * 7 : 0), x = 42 + Math.sin(p * 9) * 15 * (1 - p);
+        const px = Math.round(x) - 6, py = Math.round(y) - 6, each = (fn) => LEAF.forEach((row, j) => [...row].forEach((c, i) => c !== '.' && fn(px + i, py + j, c)));
+        each((i, j) => { dot(i - 1, j, 3, 1, LINE); dot(i, j - 1, 1, 3, LINE); });
+        each((i, j, c) => dot(i, j, 1, 1, c === 'r' ? '#ff5a3c' : '#ffc04d'));
+      },
+      bubble(t) {
+        const bubble = (x, y, r) => { g.globalAlpha = 1; for (let a = 0; a < 40; a++) dot(x + Math.cos(a / 6.366) * r, y + Math.sin(a / 6.366) * r, 1, 1, '#5b8fd0'); g.globalAlpha = 0.35; disc(Math.round(x), Math.round(y), r - 1, '#a9e4ff'); g.globalAlpha = 1; dot(x - r / 2, y - r / 2, r > 4 ? 2 : 1, r > 4 ? 2 : 1, '#fff'); };
+        for (let i = 0; i < 4; i++) { const p = t / 1500 - 0.25 - i * 0.22; if (p > 0 && p < 1) bubble(Math.round(50 + i * 6 + Math.sin(p * 9 + i) * 3), Math.round(54 - p * 44), 2 + i % 2); }
+        const grow = Math.min(1, Math.max(0, (t - 200) / 900)), up = Math.max(0, t - 1150) / 850;
+        if (t > 200 && t < 2000) bubble(Math.round(48 + grow * 9 + Math.sin(up * 5) * 3), Math.round(55 - grow * 3 - up * 32), 2 + grow * 7);
+        else if (t >= 2000 && t < 2300) for (let i = 0; i < 8; i++) { const r = 8 + (t - 2000) / 50, a = i * Math.PI / 4; dot(54 + Math.cos(a) * r, 20 + Math.sin(a) * r, 2, 2, '#7cc4f4'); }
+      },
+      puddle(t) {
+        const wide = Math.min(1, t / 250) * (t > 2600 ? Math.max(0, 1 - (t - 2600) / 200) : 1);
+        for (const [w, y, h, c] of [[22, 73, 1, '#3f7fc4'], [27, 74, 1, '#3f7fc4'], [29, 75, 2, '#3f7fc4'], [25, 77, 1, '#3f7fc4'], [21, 74, 1, '#7cc4f4'], [27, 75, 1, '#7cc4f4'], [25, 76, 1, '#7cc4f4'], [9, 75, 1, '#d5efff']]) dot(42 - w * wide, y, Math.round(2 * w * wide), h, c);
+        const beat = (t - 525) % 350;                          // lands every other frame
+        if (t > 525 && t < 2450) for (let i = 0; i < 10; i++) { const p = beat / 350, out = (i - 4.5) * 2.4; dot(42 + Math.sign(out) * 14 + out * (0.6 + p * 1.9), 73 - Math.sin(p * Math.PI) * (9 + (i * 7) % 13), 2, i % 3 ? 2 : 3, i % 2 ? '#7cc4f4' : '#4a90d9'); }
       },
     };
 

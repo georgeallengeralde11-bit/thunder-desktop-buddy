@@ -55,7 +55,16 @@ BOLT = ('....###', '...###.', '..###..', '.######', '...###.', '..###..', '.###.
 
 
 def tail(f, x, y, lift=0):
-    if WHO == 'pip': return
+    if WHO in ('pip', 'pebble'): return
+    if WHO == 'clover': return f.part(oval(x + 9, y + 17 - lift, 4, 3.8), 'body', 'dark')     # cotton ball
+    if WHO == 'sunny': return f.part(rows(x + 7, y + 13 - lift, '##....', '####..', '######', '.#####', '..####'), 'body', 'dark')
+    if WHO == 'boba':                                                                    # a finned paddle
+        f.part(oval(x + 6, y + 12 - lift, 6.4, 5, 35), 'gill', 'gill2'); f.part(oval(x + 8, y + 14 - lift * 0.7, 5.6, 2.8, 35), 'body', 'dark', outline=False); return
+    if WHO == 'maple':                                                                   # big, bushy and striped
+        ring = [(oval(x + 9 - 5.4 * math.sin(i / 11 * 2.5), y + 15 - (13 + lift) * i / 11, 3.8, 3.8), i) for i in range(12)]
+        f.part(set().union(*(p for p, _ in ring)), 'body', 'dark')
+        for p, i in ring: f.dots({q for q in p if 0 <= q[0] < S}, 'limb' if i > 9 else 'stripe' if i % 4 > 1 else 'body')
+        return
     if WHO == 'mochi':
         for i in range(9):
             t = i / 8
@@ -70,7 +79,8 @@ def tail(f, x, y, lift=0):
 
 
 def leg(f, x, top, bottom, w=5, dark=False):
-    f.part(box(x, top, w, bottom - top + 1) - {(x, bottom), (x + w - 1, bottom)}, 'dark' if dark else 'body', None if dark else 'dark', off=(1, 1))
+    fill, shade = ('limb', 'limb2') if 'limb' in C else ('body', 'dark')
+    f.part(box(x, top, w, bottom - top + 1) - {(x, bottom), (x + w - 1, bottom)}, shade if dark else fill, None if dark else shade, off=(1, 1))
 
 
 def mane(f, cx, cy, w=11):
@@ -78,6 +88,17 @@ def mane(f, cx, cy, w=11):
         f.part(oval(cx, cy - 1, w - 1, 2.4), 'collar', 'collar2', off=(0, 1)); f.part(oval(cx, cy + 2, 1.8, 1.8), 'bolt', 'bolt2', off=(0, 1)); return
     if WHO == 'pip':                                                                     # leaf scarf
         f.part(oval(cx, cy - 1, w, 2.6), 'collar', 'collar2', off=(0, 1)); f.part(rows(cx + 3, cy + 1, '####.', '#####', '.####', '..##.'), 'collar', 'collar2', off=(0, 1)); return
+    if WHO == 'clover':                                                                  # ribbon with a four-leaf clover
+        f.part(oval(cx, cy - 1, w - 2, 2.2), 'collar', 'collar2', off=(0, 1)); f.part(rows(cx - 3, cy - 1, '.##.##.', '#######', '.#####.', '#######', '.##.##.'), 'collar', 'collar2', off=(0, 1)); f.dots({(cx, cy + 1)}, 'belly'); return
+    if WHO == 'pebble':                                                                  # striped winter scarf
+        f.part(oval(cx, cy - 1, w, 2.8), 'collar', 'collar2', off=(0, 1)); f.part(rows(cx - 8, cy, '####', '####', '####', '####', '####', '#.#.'), 'collar', 'collar2', off=(0, 1))
+        f.dots(box(cx - 8, cy + 2, 4, 1) | box(cx - 2, cy - 2, 2, 3) | box(cx + 4, cy - 2, 2, 3), 'white'); return
+    if WHO == 'maple':                                                                   # bandana
+        f.part(oval(cx, cy - 1, w, 2.4) | rows(cx - 5, cy, '###########', '.#########.', '..#######..', '...#####...', '....###....'), 'collar', 'collar2', off=(0, 1)); f.dots({(cx - 3, cy + 1), (cx + 3, cy + 1), (cx, cy + 3)}, 'white'); return
+    if WHO == 'boba':                                                                    # one tapioca pearl on a string
+        f.part(oval(cx, cy - 1, w - 2, 1.8), 'collar', 'collar2', off=(0, 1)); f.part(oval(cx, cy + 2, 2.4, 2.4), 'pearl'); f.dots({(cx - 1, cy + 1)}, 'white'); return
+    if WHO == 'sunny':                                                                   # sailor bow
+        f.part(oval(cx, cy - 1, w - 1, 2.2), 'collar', 'collar2', off=(0, 1)); f.part(rows(cx - 5, cy - 1, '##.......##', '####...####', '###########', '####...####', '##.......##'), 'collar', 'collar2', off=(0, 1)); f.dots(box(cx - 1, cy, 3, 3), 'white'); return
     pts = set()
     for i, (dx, dy, r) in enumerate(((-w, -1, 3.4), (-w + 5, 2, 4), (0, 3, 4.3), (w - 5, 2, 4), (w, -1, 3.4))):
         pts |= oval(cx + dx, cy + dy, r, r)
@@ -104,7 +125,8 @@ def nightcap(f, cx, top):
 
 def head(f, cx, cy, eyes='open', mouth='smile', ears=0, turn=0, look=(0, 0)):
     bare_head(f, cx, cy, eyes, mouth, ears, turn, look)
-    f.hat = (round(cx + {'thunder': 0, 'mochi': -1, 'pip': 1}[WHO]), round(cy - {'thunder': 8, 'mochi': 8, 'pip': 11}[WHO]))
+    dx, up = {'mochi': (-1, 8), 'pip': (1, 11), 'clover': (0, 6)}.get(WHO, (0, 8))
+    f.hat = (round(cx + dx), round(cy - up))
     if NIGHT: nightcap(f, f.hat[0], f.hat[1] - 2)
 
 
@@ -112,6 +134,10 @@ def bare_head(f, cx, cy, eyes='open', mouth='smile', ears=0, turn=0, look=(0, 0)
     """turn shifts the face sideways: 0 is facing us, 2 is three-quarter view."""
     if WHO == 'mochi': return cat_head(f, cx, cy, eyes, mouth, ears, turn, look)
     if WHO == 'pip': return frog_head(f, cx, cy, eyes, mouth, ears, turn, look)
+    if WHO == 'clover': return bunny_head(f, cx, cy, eyes, mouth, ears, turn, look)
+    if WHO in ('pebble', 'sunny'): return bird_head(f, cx, cy, eyes, mouth, ears, turn, look)
+    if WHO == 'maple': return panda_head(f, cx, cy, eyes, mouth, ears, turn, look)
+    if WHO == 'boba': return axolotl_head(f, cx, cy, eyes, mouth, ears, turn, look)
     f.part(oval(cx, cy, 12.4, 10.4), 'body', 'dark')
     f.dots(rows(cx - 2, cy - 12, '..#..', '.##..', '.###.', '####.'), 'body')           # tuft
     f.dots({(cx, cy - 13), (cx - 1, cy - 12), (cx - 2, cy - 11), (cx + 1, cy - 12), (cx + 2, cy - 11)}, 'line')
@@ -131,6 +157,9 @@ def eye_pair(f, x, y, eyes, look):
         if eyes == 'open':
             f.dots(rows(ex - 1, ey - 1, '.###.', '#####', '#####', '#####', '#####', '.###.'), 'eye')
             f.dots(rows(ex - 1, ey, '.##', '.##'), 'white'); f.dots({(ex + 2, ey + 2), (ex + 1, ey + 3), (ex + 2, ey + 3)}, 'glint')
+        elif eyes == 'wide' and WHO in ('clover', 'pebble'):                             # white eyes would vanish on a white face
+            f.dots(rows(ex - 2, ey - 2, '..###..', '.#####.', '#######', '#######', '#######', '.#####.', '..###..'), 'eye')
+            f.dots(box(ex - 1, ey - 1, 3, 3) | {(ex + 3, ey + 3)}, 'white'); f.dots({(ex + 2, ey + 3), (ex + 3, ey + 2)}, 'glint')
         elif eyes == 'wide':
             f.dots(rows(ex - 2, ey - 2, '..###..', '.#####.', '#######', '#######', '#######', '.#####.', '..###..'), 'white')
             f.dots(rows(ex, ey, '###', '###', '###'), 'eye'); f.dots({(ex, ey)}, 'white')
@@ -181,20 +210,91 @@ def frog_head(f, cx, cy, eyes, mouth, ears, turn, look):
     else: muzzle(f, x, y - 1, mouth)
 
 
+def bunny_head(f, cx, cy, eyes, mouth, ears, turn, look):
+    inside = box(0, 1, S, S)
+    for side in (-1, 1):                                                                 # long ears; the far one flops at the tip
+        ex, top = cx + side * 6, cy - 13 - ears // 2
+        if side < 0 or ears > 1: outer, inner = oval(ex, top + 1, 3.4, 8.4, side * 8), oval(ex, top + 2, 1.5, 5.6, side * 8)
+        else: outer, inner = oval(ex, top + 3, 3.4, 6.6, 8) | oval(ex + 4, top - 1, 5, 3, 24), oval(ex, top + 4, 1.4, 4, 8)
+        f.part(outer & inside, 'body', 'dark'); f.dots(inner & inside, 'inner')
+    face = oval(cx, cy + 1.5, 12.8, 9.4)
+    f.part(face, 'body', 'dark')
+    x, y = cx + turn, cy + 3
+    f.dots((box(x - 11, y + 2, 4, 2) | box(x + 8, y + 2, 4, 2)) & face, 'blush')
+    eye_pair(f, x, y, eyes, look)
+    f.dots(rows(x - 1, y + 2, '###', '.#.'), 'nosepink')
+    muzzle(f, x, y, mouth)
+
+
+def bird_head(f, cx, cy, eyes, mouth, ears, turn, look):
+    x, y = cx + turn, cy + 2
+    skull = oval(cx, cy + 0.5, 12.4, 10.4)
+    if WHO == 'sunny':                                                                   # three silly feathers
+        f.part(rows(cx - 3, cy - 14 - ears // 2, '.##....', '..##.##', '...###.', '..####.', '..###..', '..###..', '..###..'), 'body', 'dark', off=(1, 0))
+        f.part(skull, 'body', 'dark')
+    else:                                                                                # dark hood, white heart-shaped face
+        f.part(rows(cx - 1, cy - 12 - ears // 2, '#.##', '###.', '.##.', '.##.'), 'hood')
+        f.part(skull, 'hood', 'hood2')
+        f.dots((oval(x - 5, y - 1, 5.8, 6) | oval(x + 5, y - 1, 5.8, 6) | oval(x, y + 3, 9.4, 5.4)) & oval(cx, cy + 0.5, 11.6, 9.6), 'white')
+    f.dots((box(x - 10, y + 3, 3, 2) | box(x + 8, y + 3, 3, 2)) & skull, 'blush')
+    eye_pair(f, x, y, eyes, look)
+    w = 3 if WHO == 'sunny' else 2                                                       # beak: broad for a duck, small for a penguin
+    if mouth in ('open', 'yawn', 'o'):
+        deep = {'open': 2, 'yawn': 3, 'o': 1}[mouth]
+        f.part(box(x - w, y + 2, 2 * w + 1, 2) | box(x - w + 1, y + 4, 2 * w - 1, deep + 1), 'beak', 'beak2', off=(0, 1))
+        f.dots(box(x - w + 1, y + 4, 2 * w - 1, deep), 'tongue')
+    else:
+        f.part(box(x - w + 1, y + 2, 2 * w - 1, 1) | box(x - w, y + 3, 2 * w + 1, 1) | box(x - w + 1, y + 4, 2 * w - 1, 1), 'beak', 'beak2', off=(0, 1))
+        if mouth == 'chew': f.dots(box(x - w, y + 3, 2 * w + 1, 1), 'beak2')
+
+
+def panda_head(f, cx, cy, eyes, mouth, ears, turn, look):
+    for side in (-1, 1):                                                                 # round ears with white fluff
+        f.part(oval(cx + side * 9.5, cy - 8 - ears // 2, 4.4, 4.6), 'cream', 'stripe'); f.dots(oval(cx + side * 9, cy - 7 - ears // 2, 2, 2.4), 'limb')
+    f.part(oval(cx, cy + 0.5, 13.2, 10.2), 'body', 'dark')
+    x, y = cx + turn, cy + 2
+    inside = oval(cx, cy + 0.5, 13.2, 10.2)
+    f.dots((oval(x - 10.5, y + 3.5, 4.2, 4) | oval(x + 10.5, y + 3.5, 4.2, 4) | oval(x, y + 4, 4.8, 3.8)) & inside, 'cream')
+    f.dots((oval(x - 6, y - 7, 2.6, 1.4) | oval(x + 6, y - 7, 2.6, 1.4)) & inside, 'cream')  # eyebrows
+    f.dots((box(x - 11, y + 3, 3, 2) | box(x + 9, y + 3, 3, 2)) & inside, 'blush')
+    eye_pair(f, x, y, eyes, look)
+    f.dots(rows(x - 1, y + 2, '###', '.#.'), 'nose')
+    muzzle(f, x, y, mouth)
+
+
+def axolotl_head(f, cx, cy, eyes, mouth, ears, turn, look):
+    for side in (-1, 1):                                                                 # three feathery gills each side
+        for up, out in ((-7, 14), (-1, 15), (5, 14)):
+            tip = (cx + side * out, cy + up - 2 - ears)
+            stalk = set().union(*(oval(cx + side * 9 + (tip[0] - cx - side * 9) * t / 5, cy + up + (tip[1] - cy - up) * t / 5, 1.7, 1.7) for t in range(6)))
+            f.part(stalk, 'gill', 'gill2', off=(0, 1)); f.dots({(tip[0], tip[1]), (tip[0] - side * 3, tip[1] + 1)}, 'inner')
+    f.part(oval(cx, cy + 1, 12.2, 9.6), 'body', 'dark')
+    x, y = cx + turn, cy + 3
+    f.dots(oval(cx - 3, cy - 5, 3, 1.4), 'belly')
+    f.dots(box(x - 10, y + 2, 3, 2) | box(x + 8, y + 2, 3, 2), 'blush')
+    eye_pair(f, x, y, eyes, look)
+    if mouth == 'smile': f.dots(rows(x - 3, y + 2, '#..#..#', '.##.##.'), 'line')
+    elif mouth == 'none': f.dots(box(x - 1, y + 3, 3, 1), 'line')
+    else: muzzle(f, x, y - 1, mouth)
+
+
+UPRIGHT = {'pip', 'clover', 'pebble', 'sunny'}                                           # always on two feet
+
+
 def side(legs=(0, 0, 0, 0), bob=0, dx=0, dy=0, lift=0, squash=0, **face):
     """Walking view, facing right. legs: how far each foot is swung forward."""
-    if WHO == 'pip': return front(((-6, 4), (6, 4)), bob=max(-1, min(3, bob + squash + dy // 3)), turn=2, **face)
+    if WHO in UPRIGHT: return front(((-6, 4), (6, 4)) if WHO != 'pebble' else ((-10, -2), (10, -2)), bob=max(-1, min(3, bob + squash + dy // 3)), turn=2, **face)
     f = Frame(); b = bob + squash
     tail(f, 1, 19 + b, lift)
     for i, x in ((1, 14), (3, 28)): leg(f, x + legs[i], 37 + b, 46 - (1 if legs[i] > 1 else 0), dark=True)
     torso(f, oval(20, 35 + b, 12, 7.4))
     for i, x in ((0, 9), (2, 23)): leg(f, x + legs[i], 37 + b, 46 - (1 if legs[i] > 1 else 0))
     mane(f, 29 + dx // 2, 31 + b + dy // 2, 9)
-    head(f, 31 + dx, 19 + b + dy, turn=2, **face)
+    head(f, (31 if WHO != 'boba' else 28) + dx, 19 + b + dy, turn=2, **face)
     return f
 
 
-def front(paws=((-6, 0), (6, 0)), bob=0, feet=True, dx=0, lift=0, behind=None, prop=None, hang=False, turn=0, **face):
+def front(paws=((-6, 0), (6, 0)), bob=0, feet=True, dx=0, lift=0, behind=None, prop=None, hang=False, turn=0, step=(0, 0), **face):
     """Sitting view. paws: offsets from the belly; negative y lifts the paw."""
     f = Frame()
     if behind: behind(f)
@@ -203,7 +303,11 @@ def front(paws=((-6, 0), (6, 0)), bob=0, feet=True, dx=0, lift=0, behind=None, p
         for x in (15, 33): f.part(oval(x, 41 + (1 if hang else 0), 4.6, 4.2), 'body', 'dark')
     torso(f, oval(24, 37 + bob, 9.4 if WHO != 'mochi' else 10.4, 8), oval(24, 39 + bob, 5.6, 5) if WHO != 'thunder' else ())
     if feet:
-        for x in (16, 32): f.part(oval(x, 45 if not hang else 44, 4, 1.9 if not hang else 3), 'body' if WHO != 'pip' else 'foot', 'dark' if WHO != 'pip' else 'foot2', off=(0, 1))
+        fill, shade = ('foot', 'foot2') if 'foot' in C else ('limb', 'limb2') if 'limb' in C else ('body', 'dark')
+        wide = 5 if WHO == 'clover' else 4
+        for x, up in zip((16, 32), step):
+            f.part(oval(x, (45 if not hang else 44) - up, wide, 1.9 if not hang else 3), fill, shade, off=(0, 1))
+            if WHO == 'clover': f.dots(box(x - 1, 45 - up, 3, 1), 'inner')
     high = [p for p in paws if p[1] < -14]
     for px, py in high: arm(f, px, py, bob)
     mane(f, 24 + dx // 2, 31 + bob, 9)
@@ -214,10 +318,13 @@ def front(paws=((-6, 0), (6, 0)), bob=0, feet=True, dx=0, lift=0, behind=None, p
     return f
 
 
+def LIMB(): return ('limb', 'limb2') if 'limb' in C else ('body', 'dark')
+
+
 def arm(f, px, py, bob):
     x, y = 24 + px, 40 + bob + py
-    if py < -14: f.part({(i, j) for i in range(x - 2, x + 3) for j in range(y, 34)}, 'body', 'dark', off=(1, 0))
-    f.part(oval(x, y, 2.8, 2.6), 'body', 'dark', off=(0, 1))
+    if py < -14: f.part({(i, j) for i in range(x - 2, x + 3) for j in range(y, 34)}, *LIMB(), off=(1, 0))
+    f.part(oval(x, y, 2.8, 2.6), *LIMB(), off=(0, 1))
 
 
 def asleep(breath):
@@ -232,6 +339,29 @@ def asleep(breath):
         torso(f, oval(24, 40 - breath * 0.4, 17, 6 + breath * 0.4))
         head(f, 24, 34 - breath, 'shut', 'none')
         for x in (9, 39): f.part(oval(x, 45, 5, 1.8), 'foot', 'foot2', off=(0, 1))
+        return f
+    if WHO == 'clover':                                                                  # a loaf with a cotton tail
+        f.part(oval(5, 38, 3.8, 3.6), 'body', 'dark')
+        torso(f, oval(21, 38 - breath * 0.5, 15, 8 + breath * 0.5))
+        head(f, 31, 34, 'shut', 'none', -6)
+        f.part(oval(12, 45, 6, 1.8), 'body', 'dark', off=(0, 1))
+        return f
+    if WHO in ('pebble', 'sunny'):                                                       # settled down like an egg
+        torso(f, oval(24, 38 - breath * 0.5, 15, 8 + breath * 0.5))
+        head(f, 24, 31 - breath, 'shut', 'none')
+        for x in (10, 38): f.part(oval(x, 39, 3, 5, -14 if x < 24 else 14), 'body', 'dark')
+        return f
+    if WHO == 'maple':                                                                   # curled up, tail for a pillow
+        torso(f, oval(20, 37 - breath * 0.5, 16, 9 + breath * 0.5))
+        head(f, 31, 33, 'shut', 'none', -2)
+        for i in range(12): f.part(oval(5 + i * 2.6, 43.4 + math.sin(i / 11 * 3.1) * 0.6, 3.6, 2.9), 'body', outline=True)
+        for i in range(12): f.part(oval(5 + i * 2.6, 43.4 + math.sin(i / 11 * 3.1) * 0.6, 3.6, 2.9), 'limb' if i > 10 else 'stripe' if i % 4 > 1 else 'body', outline=False)
+        return f
+    if WHO == 'boba':                                                                    # flat on the tummy, tail out behind
+        f.part(oval(6, 39, 5.4, 4.4, 20), 'gill', 'gill2')
+        torso(f, oval(19, 40 - breath * 0.4, 14, 6 + breath * 0.4))
+        head(f, 30, 35 - breath, 'shut', 'smile', -1)
+        for x in (9, 18): f.part(oval(x, 45, 3.6, 1.6), 'body', 'dark', off=(0, 1))
         return f
     torso(f, oval(22, 38 - breath * 0.5, 17, 8 + breath * 0.5))
     for x, y, w in ((17, 34, 4), (21, 31, 4), (20, 39, 4.4)): f.part(oval(x, y, w, w), 'mane', 'mane2', off=(0, 2))
@@ -263,7 +393,10 @@ def pencil(x, y):
 def laptop(glow):
     def draw(f):
         f.part(box(14, 35, 21, 10), 'metal', 'metal2', off=(0, 1))
-        f.dots(rows(22, 37, *{'thunder': ('..##', '.##.', '####', '.##.', '##..'), 'mochi': ('##.##', '#####', '.###.', '..#..'), 'pip': ('..##', '.###', '###.', '#...')}[WHO]), {'thunder': 'bolt', 'mochi': 'blush', 'pip': 'body'}[WHO])
+        f.dots(rows(22, 37, *{'thunder': ('..##', '.##.', '####', '.##.', '##..'), 'mochi': ('##.##', '#####', '.###.', '..#..'), 'pip': ('..##', '.###', '###.', '#...'),
+                                 'clover': ('.##.##.', '#######', '..#.#..', '#######', '.##.##.'), 'pebble': ('.###..#', '#######', '#######', '.###..#'),
+                                 'maple': ('...#...', '.#.#.#.', '#######', '.#####.', '...#...'), 'boba': ('.##.', '#..#', '#..#', '.##.'), 'sunny': ('.##....', '###....', '.######', '.#####.')}[WHO]),
+               {'thunder': 'bolt', 'mochi': 'blush', 'pip': 'body', 'clover': 'collar', 'pebble': 'screen', 'maple': 'stripe', 'boba': 'body', 'sunny': 'body'}[WHO])
         f.part(box(11, 45, 27, 2), 'metal2')
         if glow: f.dots({(12, 33), (36, 33), (24, 33)}, 'screen')
     return draw
@@ -289,6 +422,22 @@ def mug(x, y):
         f.part(box(x + 7, y + 1, 3, 5), 'white'); f.dots(box(x + 7, y + 2, 2, 3), 'line')
         f.part(box(x, y, 7, 7), 'white', 'mane2', off=(1, 1)); f.dots(box(x, y, 7, 1), 'pencil')
     return draw
+
+
+def carrot(left):
+    """A carrot held upright, with this much of it still to eat."""
+    def draw(f):
+        y = 45 - left
+        f.part({(x, j) for j in range(y, 46) for x in range(24 - (46 - j) // 4 - 1, 24 + (46 - j) // 4 + 2)}, 'carrot', 'carrot2', off=(1, 0))
+        f.dots({(24, j) for j in range(y + 3, 45, 4)}, 'carrot2')
+        if left > 12: f.part(rows(20, y - 5, '##..#..##', '.##.#.##.', '..#####..', '...###...', '...###...'), 'collar', 'collar2', off=(0, 1))
+    return draw
+
+
+def lifted(f, by):
+    """The same pose, off the ground."""
+    f.px = {(x, y - by): c for (x, y), c in f.px.items()}; f.hat = (f.hat[0], f.hat[1] - by)
+    return f
 
 
 down = ((-5, 4), (5, 4))
@@ -334,6 +483,27 @@ def own_poses():
         watch = lambda x, y: front(((-6, 4), (6, 4)), look=(x, y))
         gulp = [front(((-6, 4), (6, 4)), mouth='chew', eyes='happy'), front(((-6, 4), (6, 4)), bob=1, eyes='happy')]
         return {'walk': (280, [crouch, leap]), 'signature': (250, [watch(1, -1), watch(0, -1), watch(1, 0), watch(1, -1), watch(0, -1), watch(1, -1), front(((-6, 4), (6, 4)), mouth='open', eyes='wide'), *gulp, *gulp], True)}
+    if WHO == 'clover':
+        crouch, leap = front(((-6, 4), (6, 4)), bob=3, turn=2), front(((-10, -4), (10, -4)), bob=1, hang=True, turn=2, ears=2, eyes='happy')
+        hold = ((-4, 0), (4, 0))
+        bite = lambda left: [front(hold, bob=1, prop=carrot(left), eyes='happy', mouth='open'), front(hold, prop=carrot(left - 3), eyes='happy', mouth='chew'), front(hold, bob=1, prop=carrot(left - 3), eyes='shut', mouth='chew')]
+        return {'walk': (280, [crouch, leap]), 'signature': (220, [front(hold, prop=carrot(14), eyes='wide', mouth='open', ears=2), front(hold, prop=carrot(14)), *bite(12), *bite(9), *bite(6), front(down, eyes='happy', mouth='chew'), front(down, eyes='happy', bob=1)], True)}
+    if WHO in ('pebble', 'sunny'):                                                       # a waddle: lean over one foot, lift the other
+        out = ((-11, -3), (11, -3))
+        waddle = [front(out, dx=-2, turn=2, step=(0, 2)), front(out, bob=1, turn=2), front(out, dx=2, turn=2, step=(2, 0)), front(out, bob=1, turn=2)]
+        if WHO == 'pebble':
+            up = lambda **k: front(out, look=(0, -1), **k)
+            return {'walk': (150, waddle), 'signature': (200, [up(), up(dx=1), up(dx=-1), up(mouth='open'), up(mouth='open', bob=-1), up(mouth='open', bob=-1), front(out, eyes='wide', mouth='none', ears=2), front(out, eyes='shut', mouth='chew'), front(((-13, -8), (13, -8)), eyes='happy', mouth='open', bob=-1), front(out, eyes='happy', mouth='open')], True)}
+        flap = lambda: lifted(front(((-14, -10), (14, -10)), eyes='happy', mouth='open', hang=True), 2)
+        return {'walk': (150, waddle), 'signature': (175, [front(down, look=(0, 1)), front(down, bob=3, eyes='shut'), flap(), front(((-12, -5), (12, -5)), bob=2, eyes='happy', mouth='open')] + [flap(), front(((-12, -5), (12, -5)), bob=2, eyes='happy', mouth='open')] * 5 + [front(down, eyes='happy'), front(down, eyes='open', mouth='open')], True)}
+    if WHO == 'maple':
+        watch = lambda x, y, dx=0: front(down, look=(x, y), dx=dx)
+        tall = lambda bob: front(((-11, -13), (11, -13)), bob=bob, eyes='happy', mouth='open', ears=2, lift=2)
+        return {'signature': (200, [watch(1, -1), watch(0, -1), watch(-1, -1), watch(0, -1, 1), watch(1, -1), watch(0, -1), front(down, eyes='shut', mouth='none', bob=1), front(down, eyes='wide', mouth='o', ears=2), tall(-1), tall(0), tall(-1), tall(0), tall(-1), tall(0)], True)}
+    if WHO == 'boba':
+        blow = lambda bob: front(((-6, 2), (6, 2)), bob=bob, eyes='shut', mouth='o', ears=1)
+        see = lambda **k: front(((-6, 2), (6, 2)), look=(1, -1), **k)
+        return {'signature': (200, [front(down, ears=2, eyes='shut', mouth='none', bob=-1), blow(0), blow(1), blow(0), blow(1), blow(0), see(), see(dx=1), see(mouth='open'), see(mouth='open', dx=1), front(((-10, -5), (10, -5)), eyes='wide', mouth='o', ears=2), front(((-12, -10), (12, -10)), eyes='happy', mouth='open'), front(((-12, -8), (12, -8)), bob=1, eyes='happy', mouth='open')], True)}
     return {}
 
 
@@ -343,6 +513,16 @@ CAST = {
               dict(body='fff0d2', dark='eccb9c', belly='fffaf0', patch='e79a55', collar='e8505f', collar2='b8324a', nosepink='e8748c', cloth='cdb8fa', cloth2='9d82dd', cloth3='8369c4')),
     'pip': (dict(name='Pip', about='A little green frog who hops everywhere and snacks on flies.', gait='hop', signature='fly', startled='alarm'),
             dict(body='7fce6a', dark='55a552', belly='e6f7bd', collar='ff9b4a', collar2='d8702c', foot='ffc04d', foot2='e0912f', cloth='ffc6d5', cloth2='ee8fac', cloth3='d6718f')),
+    'clover': (dict(name='Clover', about='A snowy bunny with one floppy ear. Will do anything for a carrot.', gait='hop', signature='carrot', startled='alarm'),
+               dict(body='fffaf7', dark='e6d3df', belly='ffffff', inner='ffb3c8', nosepink='f0708f', collar='6cc47c', collar2='479a5b', carrot='ff9440', carrot2='dd6a22', cloth='c9f0d0', cloth2='8fd3a0', cloth3='69b57d')),
+    'pebble': (dict(name='Pebble', about='A baby penguin in a big scarf who waddles about catching snowflakes.', gait='walk', signature='snow', startled='alarm'),
+               dict(body='b7c6e4', dark='8fa2ca', belly='f3f6ff', hood='3b4478', hood2='2c335e', beak='ffb23e', beak2='e08a26', tongue='f58fa8', foot='ffb23e', foot2='e08a26', collar='e8505f', collar2='b8324a', cloth='fff0b8', cloth2='f3c861', cloth3='d9a63e')),
+    'maple': (dict(name='Maple', about='A red panda with a stripy tail. Stands up tall to look fierce. It never works.', gait='walk', signature='leaf', startled='alarm'),
+              dict(body='e07a45', dark='b9572c', belly='6b3a35', limb='6b3a35', limb2='4d2726', cream='fff3e0', stripe='f7b878', collar='3fb5aa', collar2='2b8a86', cloth='bfe8f2', cloth2='7fc4dc', cloth3='5ba3c0')),
+    'boba': (dict(name='Boba', about='A pink axolotl with feathery gills, always smiling and blowing bubbles.', gait='walk', signature='bubble', startled='alarm'),
+             dict(body='ffc9d9', dark='f29dba', belly='ffecf2', blush='ff7fa3', inner='ffb0cc', gill='ea5f92', gill2='c03f73', collar='8f7fe8', collar2='6d5cc4', pearl='5b3a34', cloth='d9d0ff', cloth2='a796ee', cloth3='8674d3')),
+    'sunny': (dict(name='Sunny', about='A fluffy duckling who has never walked around a puddle.', gait='walk', signature='puddle', startled='alarm'),
+              dict(body='ffe464', dark='f2bd3c', belly='fff5bd', beak='ff9a3c', beak2='dc7220', tongue='e0506e', foot='ff9a3c', foot2='dc7220', blush='ff9f80', collar='5aa9f0', collar2='3a80c8', cloth='bfe0ff', cloth2='84b8f0', cloth3='6296d2')),
 }
 BASE = dict(C)
 for WHO, (about, colours) in CAST.items():

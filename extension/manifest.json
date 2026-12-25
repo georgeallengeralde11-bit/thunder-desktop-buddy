@@ -3,7 +3,7 @@
   "name": "Thunder, your desktop buddy",
   "short_name": "Thunder",
   "version": "1.0.0",
-  "description": "A pixel art puppy, cat or frog who lives on the pages you visit, keeps your notes and helps with everyday browsing.",
+  "description": "A cute pixel art buddy who lives on the pages you visit, keeps your notes and helps with everyday browsing.",
   "minimum_chrome_version": "121",
   "incognito": "not_allowed",
   "permissions": [
