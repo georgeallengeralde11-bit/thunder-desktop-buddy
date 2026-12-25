@@ -1,4 +1,4 @@
-importScripts('defaults.js', 'clock.js', 'reminders.js', 'notes-store.js', 'backpack-store.js', 'shots.js', 'pomodoro.js', 'progress.js');
+importScripts('defaults.js', 'clock.js', 'reminders.js', 'notes-store.js', 'backpack-store.js', 'shots.js', 'pomodoro.js', 'progress.js', 'lines.js', 'chat.js');
 const NORMAL = { windowTypes: ['normal'] };
 const local = chrome.storage.local;
 
@@ -84,7 +84,7 @@ function checkFocus() {
     if (worked) award('focus');
   });
 }
-chrome.alarms.onAlarm.addListener(({ name }) => (name === 'focus' ? checkFocus() : schedule()));
+chrome.alarms.onAlarm.addListener(({ name }) => (name === 'focus' ? checkFocus() : name === 'chat' ? checkChat() : schedule()));
 chrome.notifications.onClicked.addListener(async (id) => {
   chrome.notifications.clear(id);
   if (!id.startsWith('reminder:')) return;
@@ -109,6 +109,31 @@ const award = (kind) => inTurn(async () => {
   await local.set({ progress });
   if (news.length) showOnPage({ type: 'news', text: news[0], calm: kind === 'focus' });
 });
+// Cheers and questions. When the moment is wrong he tries again each minute, and gives up when the next one is due.
+async function sayLine(kind, asked = false) {
+  const win = await chrome.windows.getLastFocused(NORMAL).catch(() => null);
+  if (!win?.focused) return false;
+  const [tab] = await chrome.tabs.query({ active: true, windowId: win.id }), { chat = {} } = await local.get('chat');
+  const from = kind === 'question' ? Thunder.QUESTIONS : Thunder.CHEERS, { line, deck } = Thunder.dealLine(chat[kind], from.length);
+  if (!tab || await tell(tab.id, { type: 'chat', line: from[line], asked }) !== true) return false;      // not said, so not used up
+  await local.set({ chat: { ...chat, [kind]: deck } });
+  return true;
+}
+function checkChat() {
+  return inTurn(async () => {
+    const { chats, enabled } = await getSettings(), now = Date.now();
+    let { chatPlan: plan } = await local.get('chatPlan');
+    if (!chats || !enabled) { await local.remove('chatPlan'); return chrome.alarms.clear('chat'); }
+    if (!plan || now >= plan.until || plan.until - now > Thunder.CHAT_WINDOW) plan = Thunder.planChats(now);
+    while (plan.list[1]?.at <= now) plan.list.shift();
+    let next = plan.list[0]?.at ?? plan.until;
+    if (next <= now) {
+      if (!Thunder.pomodoro.reading(await getFocus()) && await sayLine(plan.list[0].kind)) { plan.list.shift(); next = plan.list[0]?.at ?? plan.until; } else next = now + 60000;
+    }
+    await local.set({ chatPlan: plan });
+    await chrome.alarms.create('chat', { when: next });
+  });
+}
 async function tellActive() {
   const win = await chrome.windows.getLastFocused(NORMAL).catch(() => null);
   const tabs = await chrome.tabs.query({});
@@ -135,6 +160,9 @@ const handlers = {
     await local.set({ settings: { ...settings, disabledSites: [...new Set([...settings.disabledSites, site])] } });
   }),
   award: ({ kind }) => award(kind),
+  // The person asked for a line now. It comes from the same pack, and the timetable stays as it was.
+  talk: () => inTurn(async () => ({ ok: await sayLine(Math.random() < 1 / 3 ? 'question' : 'cheer', true) })),
+  'write-answer': async ({ question }) => { const note = await notes.create(); await notes.save({ ...note, title: String(question).slice(0, 200) }); await local.set({ openNote: note.id }); return { ok: true }; },
   timer: async ({ to, phase, round }) => {
     await inTurn(async () => {
       const { timer } = await getSettings(), now = Date.now(), P = Thunder.pomodoro;
@@ -226,6 +254,7 @@ chrome.windows.onFocusChanged.addListener((id) => { if (id !== chrome.windows.WI
 local.onChanged.addListener(async (changes) => {
   for (const key of Object.keys(changes)) if (key.startsWith('note:')) syncNote(key.slice(5));
   if (!changes.settings) return;
+  checkChat();
   const settings = await getSettings();
   for (const tab of await chrome.tabs.query({})) tell(tab.id, { type: 'settings', settings });
 });
@@ -250,5 +279,5 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
 });
 
 // Runs whenever Chrome starts this worker, including at launch: catches anything missed while closed.
-schedule(); checkFocus();
-chrome.runtime.onStartup.addListener(() => { schedule(); checkFocus(); });
+schedule(); checkFocus(); checkChat();
+chrome.runtime.onStartup.addListener(() => { schedule(); checkFocus(); checkChat(); });

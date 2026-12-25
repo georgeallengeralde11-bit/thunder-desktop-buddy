@@ -438,11 +438,23 @@
     },
     'scroll-top': () => glide(0), 'scroll-bottom': () => glide(document.documentElement.scrollHeight),
     'show-pet': () => ask({ type: 'set-enabled', on: true }), 'hide-pet': () => ask({ type: 'set-enabled', on: false }), 'hide-here': () => ask({ type: 'hide-site' }),
+    talk: async () => { if (!(await ask({ type: 'talk' }))?.ok) throw new Error('Not right now. Try again in a moment.'); },
     'come-down': () => { if (support === 'cloud') leave(); else ui.say('Already on the loose!'); }, 'show-time': () => showTime(), pat: () => { send('pet'); patted(); },
   };
   for (const [id, view_] of Object.entries({ 'open-backpack': 'backpack', settings: 'settings', 'command-center': 'commands', calculator: 'calculator', 'text-tools': 'text', 'qr-code': 'qr', tabs: 'tabs', timer: 'timer', photo: 'photo', achievements: 'achievements' })) ACT[id] = () => { if (!openPanel(view_)) throw new Error('Your buddy is hidden here.'); };
   async function run(id) {
     try { if (!ACT[id]) throw new Error('That is not something I can do yet.'); await ACT[id](); wake(); return true; } catch (e) { ui.say(e.message, { bad: true }); feel('error'); return false; }
+  }
+  // A cheer, or a question with answers. Says no when something else is going on, so it can wait.
+  function chat({ line, answers, ask: question }, asked) {
+    if (!shown || drag || capturing) return false;
+    if (asked) closePanel();
+    else if (ui.menuOpen() || ui.sheet() || ui.bubble() || panel || card || planned || notepadOpen() || assist.reader.on() || document.fullscreenElement || ['sleep', 'yawn', 'celebrate', 'deliver', 'banner'].includes(doing)) return false;
+    if (!question) { ui.say(line, { ms: 9000 }); return true; }
+    ui.say(question, { ms: 30000, buttons: answers.map(([label, reply]) => [label, reply !== 'write' ? () => { ui.say(reply); feel('success'); } : async () => {
+      if ((await ask({ type: 'write-answer', question }))?.ok && !notepadOpen()) toggleNotepad();
+    }]) });
+    return true;
   }
   function patted() { sound.play('happy'); ask({ type: 'award', kind: 'pet' }); if (moods.touch(clock())) feel('playful'); }
 
@@ -567,7 +579,8 @@
         if (message.worked) { send('celebrate'); sound.play('proud'); } else feel('success');
         ui.say(`${message.title}!`, { ms: 20000, buttons: message.next ? [[`Start ${T.PHASES[message.next.phase].toLowerCase()} (${message.next.minutes} min)`, () => ask({ type: 'timer', to: 'start', ...message.next })], ['Not now', () => {}]] : [] });
         break;
-      case 'news': reply(shown); if (shown) setTimeout(() => { if (shown) { ui.say(message.text, { ms: 4500, buttons: [['See rewards', () => openPanel('achievements')]] }); if (!message.calm) feel('milestone'); } }, 3400); break;
+      case 'news': reply(shown); if (shown) setTimeout(function tell() { if (shown && ui.bubble()) setTimeout(tell, 1500); else if (shown) { ui.say(message.text, { ms: 4500, buttons: [['See rewards', () => openPanel('achievements')]] }); if (!message.calm) feel('milestone'); } }, 3400); break;
+      case 'chat': reply(chat(typeof message.line === 'string' ? { line: message.line } : message.line, message.asked)); break;
       case 'panel-ready': panelReady = true; break;
       case 'panel-close': closePanel(); break;
       case 'say': if (shown) ui.say(message.text, { bad: message.bad }); break;
@@ -597,6 +610,6 @@
     try { chrome.runtime.onMessage.removeListener(onMessage); } catch { /* the old extension is gone */ }
   }
   // Lives in the extension's private world; web pages cannot reach it.
-  T.buddy = { destroy, body, send, look: () => ({ name: pack?.name, lift, doing, shown, support, goal, faded, night, card: !!card && cardReady, notepad: notepadOpen(), pin, menu: ui.menuOpen(), says: ui.bubble()?.firstChild.textContent ?? null, sheet: ui.sheet()?.dataset.id ?? null, panel: !!panel && panelReady }), run, root, usePin, assist, ledges: () => T.scanLedges(document, view()) };
+  T.buddy = { destroy, body, send, look: () => ({ name: pack?.name, lift, doing, shown, support, goal, faded, night, card: !!card && cardReady, notepad: notepadOpen(), pin, menu: ui.menuOpen(), says: ui.bubble()?.firstChild.textContent ?? null, sheet: ui.sheet()?.dataset.id ?? null, panel: !!panel && panelReady }), run, root, usePin, assist, ui, ledges: () => T.scanLedges(document, view()) };
   hello(true);
 })();

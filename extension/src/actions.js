@@ -30,6 +30,7 @@
     A('come-down', 'Let go', 'down', 'Drop to the ground and wander again', 'unpin fall'),
     A('show-time', 'Show the time', 'clock', 'Wave the time banner', 'show time banner'),
     A('pat', 'Pat', 'heart', 'Give your buddy a pat', 'pet stroke'),
+    A('talk', 'Say something', 'heart', 'A cheerful line or a question', 'motivate motivation quote question chat'),
     A('menu', 'Quick menu', 'list', 'The main menu', ''),
     A('tools-menu', 'Tools menu', 'target', 'More tools', ''),
     A('pet-menu', 'Pet menu', 'heart', 'Settings and pet actions', ''),

@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert/strict');
-for (const f of ['defaults', 'actions', 'calc', 'text', 'qr', 'pomodoro', 'progress', 'backpack-store', 'moods', 'duplicates']) require(`../extension/src/${f}.js`);
+for (const f of ['defaults', 'actions', 'calc', 'text', 'qr', 'pomodoro', 'progress', 'backpack-store', 'moods', 'duplicates', 'lines', 'chat']) require(`../extension/src/${f}.js`);
 const T = globalThis.Thunder, MIN = 60000;
 const area = () => { const d = {}; return { d, get: async (k) => structuredClone(k === null ? d : k in d ? { [k]: d[k] } : {}), set: async (o) => { Object.assign(d, structuredClone(o)); }, remove: async (k) => { for (const x of [].concat(k)) delete d[x]; } }; };
 
@@ -44,4 +44,18 @@ test('duplicate tabs: keeps the pinned or active one', () => {
   assert.deepEqual(dup([t(1, 'a'), t(2, 'a', { active: true }), t(3, 'b')]).map((x) => x.id), [1]);
   assert.deepEqual(dup([t(1, 'a', { pinned: true }), t(2, 'a', { pinned: true }), t(3, 'a', { active: true })]).map((x) => x.id), [3]);
   assert.deepEqual(dup([t(1, undefined), t(2, undefined)]), []);
+});
+
+test('lines: many, all different, short enough, every question can be answered', () => {
+  const asks = T.QUESTIONS.map((q) => q.ask), all = [...T.CHEERS, ...asks].map((l) => l.toLowerCase());
+  assert.equal(new Set(all).size, all.length); assert.ok(T.CHEERS.length >= 200, `${T.CHEERS.length} cheers`); assert.equal(asks.length, 120);
+  for (const l of all) assert.ok(l.length <= 90, l);
+  for (const q of T.QUESTIONS) { assert.ok(q.ask.includes('?')); assert.ok(q.answers.length >= 2 && q.answers.every(([a, b]) => a && b), q.ask); }
+});
+test('chat plan: one question and two cheers in every half hour, apart from each other', () => {
+  const orders = new Set(); for (let i = 0; i < 500; i++) { const { until, list } = T.planChats(1000); orders.add(list.map((l) => l.kind).join()); assert.equal(until, 1000 + 30 * MIN); assert.deepEqual(list.map((l) => l.kind).sort(), ['cheer', 'cheer', 'question']); list.reduce((a, b) => { assert.ok(b.at - a.at >= 4 * MIN); return b; }); assert.ok(list[0].at > 1000 && list[2].at < until); } assert.equal(orders.size, 3);
+});
+test('lines never repeat until all are used, nor soon after', () => {
+  for (const size of [T.CHEERS.length, 120]) { let deck; const said = []; for (let i = 0; i < size * 4; i++) { const d = T.dealLine(deck, size); deck = JSON.parse(JSON.stringify(d.deck)); said.push(d.line); }
+    for (let r = 0; r < 4; r++) assert.equal(new Set(said.slice(r * size, (r + 1) * size)).size, size); said.forEach((l, i) => { const again = said.indexOf(l, i + 1); assert.ok(again < 0 || again - i > 30, `again after ${again - i}`); }); }
 });

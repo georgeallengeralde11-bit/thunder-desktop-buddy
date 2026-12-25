@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { URL_, ctx, sw, extId, wait, fresh, notepad, shot, center, stored, check, openPad, set, plan, finish } from './harness.mjs';
-plan(37);
+plan(40);
 
 const panel = async (page) => {
   for (let i = 0; i < 60; i++) { const f = page.frames().find((x) => x.url().includes('panel.html')); if (f && await f.locator('body[data-ready]').count().catch(() => 0)) return f; await wait(100); }
@@ -244,5 +244,24 @@ await check('touch: tap opens the menu, holding opens tools, dragging moves him'
 await check('each keyboard shortcut does its job', async () => {
   const [page, t] = await fresh(); const press_ = (c) => sw.evaluate((c) => chrome.commands.onCommand.dispatch(c), c);
   await press_('toggle-pet'); await t.until((l) => !l.shown); await press_('toggle-pet'); await t.until((l) => l.shown); await press_('command-center'); await t.until((l) => l.panel); await press_('toggle-notepad'); await t.until((l) => l.notepad); const n = (await items('shot')).length; await press_('screenshot'); for (let i = 0; i < 40 && (await items('shot')).length === n; i++) await wait(100); assert.equal((await items('shot')).length, n + 1); assert.ok(page);
+});
+// --- Cheers and questions ---
+const planNow = (kind) => sw.evaluate(async (kind) => { const now = Date.now(); await chrome.storage.local.set({ chatPlan: { until: now + 1500000, list: [{ kind, at: now - 5 }, { kind: 'cheer', at: now + 600000 }] } }); await checkChat(); }, kind);
+const plan_ = async () => (await stored()).chatPlan;
+await check('he cheers and asks on schedule, takes answers, and can open a note for one', async () => {
+  await set({ chats: true }); const [page, t] = await fresh(); await wait(300); const p0 = await plan_(); assert.deepEqual(p0.list.map((l) => l.kind).sort(), ['cheer', 'cheer', 'question']); assert.ok(await sw.evaluate(async (at) => Math.abs((await chrome.alarms.get('chat')).scheduledTime - at) < 1000, p0.list[0].at));
+  const cheers = await sw.evaluate(() => Thunder.CHEERS); await planNow('cheer'); assert.ok(cheers.includes((await t.look()).says)); await wait(200); await shot(page, 'cheer'); assert.equal((await plan_()).list.length, 1); assert.ok(await sw.evaluate(async () => (await chrome.alarms.get('chat')).scheduledTime - Date.now() > 500000));
+  await t('Thunder.buddy.ui.hush()'); await sw.evaluate(async () => { const i = Thunder.QUESTIONS.findIndex((q) => q.ask === 'Tea or coffee?'), j = Thunder.QUESTIONS.findIndex((q) => q.ask === 'What are you looking forward to?'), { chat } = await chrome.storage.local.get('chat'); await chrome.storage.local.set({ chat: { ...chat, question: { left: [i, j], recent: [], of: Thunder.QUESTIONS.length } } }); });
+  await planNow('question'); assert.equal((await t.look()).says, 'Tea or coffee?'); await wait(200); await shot(page, 'question'); await press(page, t, '.bubble button'); await wait(100); const back = (await t.look()).says; assert.ok(back && back !== 'Tea or coffee?'); await t('Thunder.buddy.ui.hush()');
+  await planNow('question'); await wait(150); await shot(page, 'question-open'); await press(page, t, '.bubble button'); const pad = await notepad(page); await pad.waitForFunction(() => document.querySelector('#title').value === 'What are you looking forward to?');
+});
+await check('he waits while you are busy or focusing, without using up the line, and stops when switched off', async () => {
+  await set({ chats: true }); const [page, t] = await fresh(); await sw.evaluate(() => chrome.storage.local.remove('chat')); await t('Thunder.buddy.run("menu")'); await planNow('cheer'); assert.equal((await t.look()).says, null); assert.equal((await stored()).chat, undefined); assert.equal((await plan_()).list.length, 2); const gap = await sw.evaluate(async () => (await chrome.alarms.get('chat')).scheduledTime - Date.now()); assert.ok(gap > 50000 && gap < 61000, String(gap));
+  await page.keyboard.press('Escape'); await wait(200); await sw.evaluate(() => handlers.timer({ to: 'start' })); await planNow('cheer'); assert.equal((await t.look()).says, null); await sw.evaluate(() => handlers.timer({ to: 'reset' })); await t.until((l) => l.doing !== 'read'); await planNow('cheer'); assert.ok((await t.look()).says);
+  await set(); await wait(200); assert.equal(await plan_(), undefined); assert.ok(!await sw.evaluate(() => chrome.alarms.get('chat')));
+});
+await check('"Say something" works from the command center, and one of each kind is dealt once', async () => {
+  const [page, t] = await fresh(); await sw.evaluate(() => chrome.storage.local.remove('chat')); await t('Thunder.buddy.run("command-center")'); await panel(page); await page.keyboard.type('motivation'); await page.keyboard.press('Enter'); await t.until((l) => l.says && !l.panel, 4000);
+  const said = new Set([(await t.look()).says]); for (let i = 0; i < 25; i++) { await t('Thunder.buddy.ui.hush()'); await t('Thunder.buddy.run("talk")'); said.add((await t.look()).says); } assert.equal(said.size, 26);
 });
 await finish();

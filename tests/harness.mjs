@@ -68,7 +68,7 @@ const notepad = async (page) => {
 // Shift + click opens the notepad.
 const openPad = async (page, t) => { await page.keyboard.down('Shift'); await page.mouse.click(...await center(t)); await page.keyboard.up('Shift'); };
 // Calm, predictable settings, so checks are not disturbed by chance.
-const BASE = { enabled: true, quiet: false, bannerOn: true, disabledSites: [], characterId: 'thunder', frequency: 'off', greetings: false, putDown: 'fall' };
+const BASE = { enabled: true, quiet: false, bannerOn: true, disabledSites: [], characterId: 'thunder', frequency: 'off', greetings: false, chats: false, putDown: 'fall' };
 const set = (o = {}) => sw.evaluate((s) => chrome.storage.local.set({ settings: s }), { ...BASE, ...o });
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
 const center = async (t) => { const l = await t.look(); return [l.x, l.y - 40]; };

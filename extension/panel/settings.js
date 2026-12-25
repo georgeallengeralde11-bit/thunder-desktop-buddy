@@ -30,7 +30,7 @@
       el('h2', {}, 'Personality'),
       pick('Type', s().personality, Object.fromEntries(Object.entries(T.PERSONALITIES).map(([k, v]) => [k, v.label])), async (personality) => { await P.save({ personality }); about.textContent = T.PERSONALITIES[personality].about; }), about,
       pick('Random antics', s().frequency, { off: 'Never', calm: 'Seldom', normal: 'Normal', lively: 'Often' }, (frequency) => P.save({ frequency })),
-      check('Stay in one place', 'quiet'), check('Say hello', 'greetings'), check('Announce the time every hour', 'bannerOn'), check('Make sounds', 'sound'),
+      check('Stay in one place', 'quiet'), check('Say hello', 'greetings'), check('Cheer me on and ask me questions', 'chats'), check('Announce the time every hour', 'bannerOn'), check('Make sounds', 'sound'),
       slide('Volume', s().volume, 0, 1, 0.1, percent, (volume) => P.save({ volume })),
       el('h2', {}, 'Gestures'),
       ...Object.entries(GESTURES).map(([k, label]) => pick(label, s().gestures[k], does, (v) => P.save({ gestures: { ...s().gestures, [k]: v } }))),
