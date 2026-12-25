@@ -95,7 +95,7 @@
       const x = body[0] - 18 + Math.round(Math.sin(t / 900) * 2), y = body[1] - (kind === LYING ? 40 : 45) + Math.round(Math.sin(t / 700));
       for (let i = 0; i <= 26; i++) dot(x + 4 + (body[0] - 9 - x - 4) * (i / 26) + Math.sin(i / 4 + t / 600), y + 13 + (body[1] - y - 13) * (i / 26), 1, 1, LINE);
       paintArt(dot, ['..mmmmm..', '.mmmmmmm.', 'mmwmmmmmm', 'mwwmmmmmm', 'mwmmmmmmm', 'mmmmmmmmm', 'mmmmmmmmm', '.mmmmmmM.', '.MmmmmMM.', '..MMMMM..', '....M....', '...MMM...'], x, y, key);
-    } else if (item.art && kind === FRONT) paintArt(dot, item.art, body[0] + item.at[0] - (item.art[0].length >> 1), body[1] + item.at[1] - item.art.length + 1 + moved(item, t), key);
+    } else if (item.art && kind === FRONT) paintArt(dot, item.art, body[0] + item.at[0] - (item.art[0].length >> 1), body[1] + item.at[1] - item.art.length + 1 + moved(item, t), key, { clear: (x, y) => y < 48 });
   };
   const moved = (item, t) => (item.flap ? Math.round(Math.sin(t / 260)) : 0);
   // at(x, y): which layer the character has there.

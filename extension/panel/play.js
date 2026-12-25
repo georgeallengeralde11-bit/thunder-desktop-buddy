@@ -23,7 +23,7 @@
     const file = () => new Promise((done) => photo.toBlob(done, 'image/png'));
     const taken = () => P.ask({ type: 'award', kind: 'photo' });
     paint();
-    box.append(photo, pick('Pose', pose, { idle: 'Standing', sit: 'Sitting', dance: 'Dancing', celebrate: 'Celebrating', sleep: 'Sleeping', read: 'Reading', coffee: 'Coffee break', yawn: 'Yawning', think: 'Writing' }, (v) => { pose = v; }), pick('Background', scene, Object.fromEntries(Object.keys(SCENES).map((k) => [k, k])), (v) => { scene = v; }), P.button('Change outfit', () => P.go('wardrobe')),
+    box.append(photo, pick('Pose', pose, { idle: 'Standing', sit: 'Sitting', dance: 'Dancing', celebrate: 'Celebrating', sleep: 'Sleeping', read: 'Reading', coffee: 'Coffee break', yawn: 'Yawning', think: 'Writing', wave: 'Waving', giggle: 'Giggling', shy: 'Shy', sing: 'Singing', ball: 'Playing ball', clap: 'Clapping', dizzy: 'Dizzy' }, (v) => { pose = v; }), pick('Background', scene, Object.fromEntries(Object.keys(SCENES).map((k) => [k, k])), (v) => { scene = v; }), P.button('Change outfit', () => P.go('wardrobe')),
       el('label', { className: 'check' }, el('input', { type: 'checkbox', on: { change: (e) => { night = e.target.checked; paint(); } } }), 'Pyjamas'),
       el('div', { className: 'line' }, P.button('Save photo', async () => { P.download(await file(), `${pack.name} photo.png`); taken(); P.say('Photo saved.'); }, { className: 'main' }), P.button('Copy photo', async () => { await navigator.clipboard.write([new ClipboardItem({ 'image/png': await file() })]); taken(); P.say('Photo copied.'); })));
   } });

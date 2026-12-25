@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { URL_, ctx, sw, extId, wait, fresh, notepad, shot, center, stored, check, openPad, set, plan, finish } from './harness.mjs';
-plan(42);
+plan(46);
 
 const panel = async (page) => {
   for (let i = 0; i < 60; i++) { const f = page.frames().find((x) => x.url().includes('panel.html')); if (f && await f.locator('body[data-ready]').count().catch(() => 0)) return f; await wait(100); }
@@ -199,7 +199,7 @@ await check('achievements and photo booth', async () => {
   await p.goto(`chrome-extension://${extId}/panel/panel.html#photo`); await p.getByLabel('Pose').selectOption('dance'); await p.getByLabel('Background').selectOption('Night'); await wait(200); await shot(p, 'photo'); const got = p.waitForEvent('download'); await p.getByText('Save photo').click(); assert.equal((await got).suggestedFilename(), 'Thunder photo.png'); await p.close();
 });
 await check('personalities change how he behaves; repeated clicks make him playful', async () => {
-  await set({ gestures: { click: 'show-time' }, frequency: 'normal' }); const [page, t] = await fresh(); const c = await center(t); for (let i = 0; i < 4; i++) { await page.mouse.click(...c); await wait(450); } await t.until((l) => l.doing === 'signature' || l.doing === 'dance', 3000, 'playful');
+  await set({ gestures: { click: 'show-time' }, frequency: 'normal' }); const [page, t] = await fresh(); const c = await center(t); for (let i = 0; i < 4; i++) { await page.mouse.click(...c); await wait(450); } await t.until((l) => ['signature', 'flip', 'giggle'].includes(l.doing), 3000, 'playful');
   await set({ personality: 'sleepy' }); await page.reload(); await t.until((l) => l.shown && l.doing === 'idle'); assert.equal(await t('Thunder.tuning({personality:"sleepy",frequency:"normal"}).sleepAfter'), 25000); const t0 = Date.now(); await t.skip(27000); await t.until((l) => ['yawn', 'sleep'].includes(l.doing), 9000, 'sleepy'); assert.ok(Date.now() - t0 < 10000);
 });
 await check('sound stays off until asked for, and stops when turned off', async () => {
@@ -231,7 +231,7 @@ await check('Chrome\'s own pages: commands explain, nothing breaks', async () =>
 await check('no errors, one copy of everything, quiet when idle, nothing sent anywhere', async () => {
   const seen = [], page = await ctx.newPage(); page.on('pageerror', (e) => seen.push(e.message)); page.on('console', (m) => m.type() === 'error' && seen.push(`${m.text()} ${m.location().url}`)); const asked = []; ctx.on('request', (r) => { if (!r.url().startsWith(URL_) && /^https?:/.test(r.url())) asked.push(r.url()); });
   await page.close(); const [p, t] = await fresh('/article?clean'); p.on('pageerror', (e) => seen.push(e.message)); p.on('console', (m) => m.type() === 'error' && seen.push(`${m.text()} ${m.location().url}`));
-  for (const id of ['menu', 'tools-menu', 'pet-menu', 'page-outline', 'page-info', 'inspect-element', 'inspect-element', 'reading-mode', 'reading-mode', 'save-page', 'screenshot', 'open-notes', 'open-notes', 'open-backpack', 'settings', 'calculator', 'text-tools', 'qr-code', 'tabs', 'timer', 'wardrobe', 'photo', 'achievements', 'command-center', 'scroll-bottom', 'scroll-top', 'show-time', 'pat', 'come-down']) { await t(`Thunder.buddy.run(${JSON.stringify(id)})`); await wait(60); }
+  for (const id of ['menu', 'tools-menu', 'pet-menu', 'page-outline', 'page-info', 'inspect-element', 'inspect-element', 'reading-mode', 'reading-mode', 'save-page', 'screenshot', 'open-notes', 'open-notes', 'open-backpack', 'settings', 'calculator', 'text-tools', 'qr-code', 'tabs', 'timer', 'wardrobe', 'photo', 'achievements', 'command-center', 'scroll-bottom', 'scroll-top', 'show-time', 'pat', 'tricks-menu', 'wave', 'flip', 'ball', 'sing', 'snack', 'exercise', 'peekaboo', 'dance', 'signature', 'come-down']) { await t(`Thunder.buddy.run(${JSON.stringify(id)})`); await wait(60); }
   await wait(600); assert.deepEqual(seen, []); assert.deepEqual(asked, []); assert.equal(await p.evaluate(() => [...document.documentElement.children].filter((e) => !['HEAD', 'BODY'].includes(e.tagName)).length), 1); assert.ok(await t('Thunder.buddy.root.querySelectorAll("iframe").length') <= 2);
 });
 await check('touch: tap opens the menu, holding opens tools, dragging moves him', async () => {
@@ -271,6 +271,33 @@ await check('every item can be seen on every character, and never breaks a pose'
     }
     return bad;
   }); assert.deepEqual(bad, []); await p.close();
+});
+// --- Tricks, hovering, sounds and reactions ---
+await check('tricks: from the menu, by command, dressed up, then back to normal', async () => {
+  await set({ look: { hat: 'wizard', clothes: 'raincoat', neck: 'bandana', face: 'round', back: 'cape' }, characterId: 'maple' }); const [page, t] = await fresh(); await t('Thunder.buddy.run("pet-menu")'); await wait(200); await press(page, t, '[data-id=tricks-menu]'); await wait(250); await shot(page, 'tricks-menu'); assert.equal(await t('Thunder.buddy.root.querySelector(".menu").dataset.name'), 'tricks-menu');
+  await press(page, t, '[data-id=flip]'); await t.until((l) => l.doing === 'flip'); await wait(420); await shot(page, 'flip'); await t.until((l) => l.doing === 'idle', 4000);
+  for (const a of ['wave', 'ball', 'sing', 'snack', 'exercise', 'peekaboo']) { await t(`Thunder.buddy.run("${a}")`); await t.until((l) => l.doing === a, 2000, a); await wait(300); await shot(page, `trick-${a}`); } await t.until((l) => l.doing === 'idle', 5000);
+});
+await check('hovering: lights up, shows the name, stops cleanly, and can be changed or switched off', async () => {
+  const [page, t] = await fresh(); const filter = () => t('getComputedStyle(Thunder.buddy.root.querySelector(".buddy canvas")).filter'); await page.mouse.move(20, 20); await wait(150); assert.equal(await filter(), 'none');
+  await page.mouse.move(...await center(t), { steps: 12 }); await t.until((l) => l.hover); assert.match(await filter(), /drop-shadow/); await t.until((l) => l.tag === 'Thunder'); await shot(page, 'hover');
+  await page.mouse.down(); await page.mouse.up(); await t.until((l) => l.menu); assert.equal((await t.look()).tag, null); await page.keyboard.press('Escape'); await page.mouse.move(20, 20, { steps: 12 }); await t.until((l) => !l.hover && !l.tag); assert.equal(await filter(), 'none');
+  await set({ hover: 'none', nameTag: false }); await page.mouse.move(...await center(t), { steps: 12 }); await t.until((l) => l.hover); await wait(900); assert.equal((await t.look()).tag, null); assert.equal(await filter(), 'none'); await page.mouse.move(20, 20);
+  await set({ hover: 'sparkle' }); await wait(150); await page.mouse.move(...await center(t), { steps: 12 }); await wait(700); await shot(page, 'sparkle');
+});
+await check('reactions: shaken, offline and online, copying, music, and none of it in someone\'s way', async () => {
+  await set({ frequency: 'normal', quiet: true, putDown: 'stay' }); const [page, t] = await fresh(); const c = await center(t);
+  await page.mouse.move(...c); await page.mouse.down(); for (let i = 0; i < 9; i++) await page.mouse.move(c[0] + (i % 2 ? -110 : -10), c[1] - 200, { steps: 4 }); await wait(120); await page.mouse.up(); await t.until((l) => l.doing === 'dizzy'); await wait(200); await shot(page, 'dizzy'); await t.until((l) => l.doing !== 'dizzy', 4000); await page.mouse.move(20, 20);
+  await ctx.setOffline(true); await t.until((l) => l.says?.includes('went away') && l.doing === 'startled'); await ctx.setOffline(false); await t.until((l) => l.says?.includes('back online') && l.doing === 'clap'); await t('Thunder.buddy.ui.hush()'); await t.until((l) => !['clap', 'startled'].includes(l.doing));
+  await page.evaluate(() => getSelection().selectAllChildren(document.querySelector('h1'))); const sometimes = async (again, act) => { for (let i = 0; i < 25; i++) { await again(); if (await t.until((l) => l.doing === act, 500).catch(() => null)) return; } throw new Error(`never answered with ${act}`); }; await sometimes(() => page.keyboard.press('Control+c'), 'clap'); await t.until((l) => l.doing !== 'clap');
+  await page.evaluate(async () => { const n = 8000 * 12, b = new DataView(new ArrayBuffer(44 + n)), s = (at, v) => [...v].forEach((x, i) => b.setUint8(at + i, x.charCodeAt())); s(0, 'RIFF'); b.setUint32(4, 36 + n, true); s(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); s(36, 'data'); b.setUint32(40, n, true); for (let i = 0; i < n; i++) b.setUint8(44 + i, 128); const a = document.createElement('audio'); a.src = URL.createObjectURL(new Blob([b.buffer], { type: 'audio/wav' })); document.body.append(a); window.tune = a; }); let sang = null; for (let i = 0; i < 10 && !sang; i++) { await page.evaluate(async () => { tune.pause(); await tune.play(); }); sang = await t.until((l) => ['sing', 'dance'].includes(l.doing), 500).catch(() => null); } assert.ok(sang, 'answers music'); await page.evaluate(() => tune.pause());
+  await openPad(page, t).catch(() => {}); if (!(await t.look()).notepad) await t('Thunder.buddy.run("open-notes")'); await t.until((l) => l.notepad); await t.until((l) => l.doing === 'notepad', 6000);
+});
+await check('sounds: tricks and voices when asked, random antics silent unless wanted, off means off', async () => {
+  const [page, t] = await fresh(); await page.mouse.click(300, 60); await t('globalThis.made=0;for(const C of [OscillatorNode,AudioBufferSourceNode]){const s=C.prototype.start;C.prototype.start=function(...a){made++;return s.apply(this,a)}}'); const made = () => t('made'), zero = () => t('made=0');
+  await t('Thunder.buddy.run("sing")'); await wait(200); assert.equal(await made(), 0); await set({ sound: true }); await wait(150); await t('Thunder.buddy.run("sing")'); await wait(200); await t('Thunder.buddy.run("snack")'); await wait(200); assert.ok(await made() > 5, String(await made()));
+  await t.until((l) => l.doing === 'idle', 5000); await wait(2600); await zero(); await t.send('start', { activity: 'sing' }); await t.until((l) => l.doing === 'sing'); await wait(150); assert.equal(await made(), 0); await t.send('arrived'); await t.until((l) => l.doing === 'idle'); await set({ sound: true, soloSound: true }); await wait(150); await t.send('start', { activity: 'sing' }); await t.until((l) => l.doing === 'sing'); await wait(150); assert.ok(await made() > 3); await t.send('arrived'); await wait(200);
+  await set(); await wait(150); await zero(); await t('Thunder.buddy.run("wave")'); await wait(200); assert.equal(await made(), 0);
 });
 // --- Cheers and questions ---
 const planNow = (kind) => sw.evaluate(async (kind) => { const now = Date.now(); await chrome.storage.local.set({ chatPlan: { until: now + 1500000, list: [{ kind, at: now - 5 }, { kind: 'cheer', at: now + 600000 }] } }); await checkChat(); }, kind);

@@ -13,6 +13,11 @@ Right-click your buddy and choose **Wardrobe**. There are hats, clothes, neckwea
 
 ![Twelve outfits on the eight characters](docs/wardrobe-preview.png)
 
+![Twelve new tricks](docs/tricks-preview.gif)
+
+## Sounds
+Off until you turn on **Make sounds** in Settings. Each character has its own voice, and tricks, menus and landings have their own noises. Random antics stay silent unless you also turn on **Sounds for random antics too**.
+
 ## Reminders, focus and time of day
 - **Reminders:** in any note or checklist item, write `@` and a time, then what to do: `@3pm call Sam`, `@15:00 call Sam`, `@tomorrow 9am bins`, `@in 20 min stretch`. A time without am or pm uses the 24-hour clock. The notepad shows the day and time it understood.
 - **Focus timer:** toolbar button, then 15, 25 or 45 minutes.
@@ -42,6 +47,9 @@ Your notes are safe if you update in place: replace the files inside the folder 
 | Drag and throw | Falls, lands on whatever is below and wanders |
 | Drop selected text or a link on him | Saves it to the backpack |
 | Stroke him side to side | Hearts |
+| Point at him | Lights up, shows his name, and may wave or go shy |
+| Right-click, then **Tricks** | Backflip, ball, singing, snack, star jumps, peekaboo and more |
+| Shake him while dragging | Gets dizzy |
 | Leave everything alone for a minute | Yawns and sleeps |
 
 More shortcuts: Alt+Shift+K command center, Alt+Shift+S screenshot, Alt+Shift+H show or hide. Change them at `chrome://extensions/shortcuts`. Every gesture can be changed or switched off in **Settings**.

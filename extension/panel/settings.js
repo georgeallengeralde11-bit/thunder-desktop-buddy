@@ -11,6 +11,7 @@
       const out = el('span', { className: 'soft' }, show(value));
       return el('label', { className: 'set' }, el('span', {}, label, ' ', out), el('input', { type: 'range', 'aria-label': label, min, max, step, value, on: { input: (e) => { out.textContent = show(+e.target.value); }, change: P.try((e) => save(+e.target.value)) } }));
     };
+    const speaker = T.createSound(), hear = () => { speaker.configure({ ...s(), sound: true }); speaker.play('voice'); };
     const look = (k) => (v) => P.save({ look: { ...s().look, [k]: v } });
     const percent = (v) => `${Math.round(v * 100)}%`;
     const does = { none: 'Nothing', ...Object.fromEntries(T.ACTIONS.filter((a) => !['show-pet', 'command-center'].includes(a.id) || a.id === 'command-center').map((a) => [a.id, a.label])) };
@@ -28,8 +29,12 @@
       el('h2', {}, 'Personality'),
       pick('Type', s().personality, Object.fromEntries(Object.entries(T.PERSONALITIES).map(([k, v]) => [k, v.label])), async (personality) => { await P.save({ personality }); about.textContent = T.PERSONALITIES[personality].about; }), about,
       pick('Random antics', s().frequency, { off: 'Never', calm: 'Seldom', normal: 'Normal', lively: 'Often' }, (frequency) => P.save({ frequency })),
-      check('Stay in one place', 'quiet'), check('Say hello', 'greetings'), check('Cheer me on and ask me questions', 'chats'), check('Announce the time every hour', 'bannerOn'), check('Make sounds', 'sound'),
-      slide('Volume', s().volume, 0, 1, 0.1, percent, (volume) => P.save({ volume })),
+      check('Stay in one place', 'quiet'), check('Say hello', 'greetings'), check('Cheer me on and ask me questions', 'chats'), check('Announce the time every hour', 'bannerOn'), 
+      el('h2', {}, 'Hover and sound'),
+      pick('When I point at my buddy', s().hover, T.HOVERS, (hover) => P.save({ hover })), check('Show the name when I point', 'nameTag'),
+      check('Make sounds', 'sound'), check('Sounds for random antics too', 'soloSound'),
+      slide('Volume', s().volume, 0, 1, 0.1, percent, async (volume) => { await P.save({ volume }); hear(); }),
+      P.button('Hear a sample', () => hear()),
       el('h2', {}, 'Gestures'),
       ...Object.entries(GESTURES).map(([k, label]) => pick(label, s().gestures[k], does, (v) => P.save({ gestures: { ...s().gestures, [k]: v } }))),
       pick('Touch sensitivity', s().sensitivity, { relaxed: 'Relaxed', normal: 'Normal', quick: 'Quick' }, (sensitivity) => P.save({ sensitivity })),
@@ -43,5 +48,6 @@
       ...(await chrome.commands.getAll()).filter((c) => c.name !== '_execute_action').map((c) => el('div', { className: 'set' }, c.description, el('strong', {}, c.shortcut || 'Not set'))),
       P.button('Change shortcuts', () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' })),
     );
+    return () => speaker.close();
   } });
 })();

@@ -32,6 +32,10 @@
     A('show-time', 'Show the time', 'clock', 'Wave the time banner', 'show time banner'),
     A('pat', 'Pat', 'heart', 'Give your buddy a pat', 'pet stroke'),
     A('talk', 'Say something', 'heart', 'A cheerful line or a question', 'motivate motivation quote question chat'),
+    A('wave', 'Wave', 'hand', 'Say hello', 'trick hello hi'), A('flip', 'Backflip', 'undo', 'One turn in the air', 'trick jump somersault'), A('ball', 'Play ball', 'target', 'Bounce a ball on the head', 'trick juggle game'),
+    A('sing', 'Sing', 'music', 'A short tune', 'trick song music'), A('snack', 'Snack', 'cookie', 'Share a biscuit', 'trick feed eat food cookie'), A('exercise', 'Star jumps', 'up', 'Warm up together', 'trick exercise stretch workout'),
+    A('peekaboo', 'Peekaboo', 'eye', 'Now you see me', 'trick hide'), A('dance', 'Dance', 'heart', 'A little dance', 'trick party'), A('signature', 'Special', 'star', 'The trick only this buddy can do', 'trick signature'),
+    A('tricks-menu', 'Tricks', 'star', 'Things your buddy can do', ''),
     A('menu', 'Quick menu', 'list', 'The main menu', ''),
     A('tools-menu', 'Tools menu', 'target', 'More tools', ''),
     A('pet-menu', 'Pet menu', 'heart', 'Settings and pet actions', ''),
@@ -40,7 +44,8 @@
   T.MENUS = {
     menu: ['screenshot', 'open-notes', 'save-page', 'copy-url', 'toggle-timer', 'open-backpack', 'reading-mode', 'page-outline', 'settings'],
     'tools-menu': ['command-center', 'calculator', 'text-tools', 'qr-code', 'page-info', 'inspect-element', 'tabs', 'timer', 'photo'],
-    'pet-menu': ['settings', 'wardrobe', 'pat', 'show-time', 'come-down', 'photo', 'achievements', 'hide-here', 'hide-pet'],
+    'tricks-menu': ['wave', 'flip', 'ball', 'sing', 'snack', 'exercise', 'peekaboo', 'dance', 'signature'],
+    'pet-menu': ['settings', 'wardrobe', 'tricks-menu', 'pat', 'show-time', 'come-down', 'achievements', 'hide-here', 'hide-pet'],
   };
   // Best matches first: the start of a name beats the middle, and a name beats a keyword.
   T.findActions = (query) => {

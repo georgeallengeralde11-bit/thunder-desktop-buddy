@@ -21,6 +21,13 @@
     .buddy.faded{opacity:.25}
     .buddy canvas,.plane{position:absolute;image-rendering:pixelated;pointer-events:none}
     .buddy button{all:unset;position:absolute;left:-36px;top:-84px;width:72px;height:84px;pointer-events:auto;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
+    .hover canvas{filter:var(--rim)} .hover{--rim:drop-shadow(2px 0 #ffd84a) drop-shadow(-2px 0 #ffd84a) drop-shadow(0 2px #ffd84a) drop-shadow(0 -2px #ffd84a)}
+    .hover[data-hover=bounce] canvas{animation:jelly .5s ease-out}
+    .hover[data-hover=rainbow] canvas{animation:hue 2.4s linear infinite}
+    .hover[data-hover=none],.hover[data-hover=sparkle]{--rim:none}
+    @keyframes jelly{25%{transform:scale(1.08,.92)}50%{transform:scale(.95,1.07)}75%{transform:scale(1.03,.98)}}
+    @keyframes hue{0%,100%{filter:drop-shadow(2px 0 #ff6b81) drop-shadow(-2px 0 #ff6b81) drop-shadow(0 2px #ff6b81) drop-shadow(0 -2px #ff6b81)}25%{filter:drop-shadow(2px 0 #ffd84a) drop-shadow(-2px 0 #ffd84a) drop-shadow(0 2px #ffd84a) drop-shadow(0 -2px #ffd84a)}50%{filter:drop-shadow(2px 0 #55cf86) drop-shadow(-2px 0 #55cf86) drop-shadow(0 2px #55cf86) drop-shadow(0 -2px #55cf86)}75%{filter:drop-shadow(2px 0 #8a8cff) drop-shadow(-2px 0 #8a8cff) drop-shadow(0 2px #8a8cff) drop-shadow(0 -2px #8a8cff)}}
+    @media (prefers-reduced-motion:reduce){.hover[data-hover] canvas{animation:none}}
     .faded button{pointer-events:none}
     .buddy button:active{cursor:grabbing} .buddy button:focus-visible{outline:3px solid #4b57d6}
     .rope{position:absolute;width:4px;margin-left:-2px;background:repeating-linear-gradient(#ffd84a 0 6px,#f2a32c 6px 10px);outline:2px solid #221f3d;display:none}
@@ -45,6 +52,7 @@
   let pin = null, peeking = false, tune = T.tuning(T.DEFAULTS), wasShown = false, scrollY0 = scrollY, scrollAt = 0, capturing = false;
   let panel = null, panelReady = false, lastTouch = null;
   const moods = T.createMoods(), sound = T.createSound();
+  let hover = 0, hoverSpot = null, shyDone = false, byHand = -1e9, shakes = [], hiddenAt = 0;
   let drag = null, stroke = { turns: [], from: 0, dir: 0 };
   let focus = null, night = false, unseen = 0, card = null, cardReady = false, planned = false;
   let frame = null, frameReady = false, frameBlocked = false, faded = false, fadeCheck = 0, typedAt = -1e9, movedAway = -1e9, hour = null, hourCheck = 0;
@@ -72,6 +80,8 @@
     if (goal?.rope) goal.rope = false;
     send('airborne');
   }
+  // Squash and stretch on impact, from the feet.
+  function squash(much = 1) { if (!still()) canvas.animate([{ transform: 'none' }, { transform: `scale(${1 + 0.16 * much},${1 - 0.18 * much})` }, { transform: `scale(${1 - 0.06 * much},${1 + 0.08 * much})` }, { transform: 'none' }], { duration: 300, easing: 'ease-out' }); }
   function land(on) { support = on; dropped = null; body.vx = body.vy = 0; send('landed'); }
 
   // --- Put down by hand: stays there, on a little cloud, or half hidden behind an edge ---
@@ -116,9 +126,9 @@
   function fall(dt) {
     if (ledgesStale) { ledges = T.scanLedges(document, view()); ledgesStale = false; }
     const options = ledges.filter((l) => l.el !== dropped);
-    let on = null;
+    let on = null; const speed = body.vy;
     do on = T.stepFall(body, dt, options, view().height, view().width); while (still() && !on);
-    if (on) land(on === 'floor' ? 'floor' : on.el);
+    if (on) { land(on === 'floor' ? 'floor' : on.el); if (speed > 0.35) { squash(Math.min(1, speed / 1.2)); noise('land'); } }
   }
 
   function startWalk() {
@@ -212,7 +222,10 @@
       else if (activity === 'climb') goal = doing === 'fall' && goal?.el ? goal : startClimb();
       else if (activity !== 'fall') goal = null;
       if (activity === 'deliver') throwPlane();
-      doing = activity; since = now;
+      doing = activity; since = now; sound.stop();
+      const heard = T.ACT_SOUNDS[activity === 'signature' ? pack.signature : activity];
+      if (heard && !quietAct) noise(heard);
+      quietAct = false;
     }
     lift = 0;
     if (activity === 'fall') fall(dt);
@@ -220,8 +233,9 @@
     else if (activity === 'climb') climb(dt);
 
     draw(now, activity, text);
-    if (ui.bubble()) ui.follow();
-    const smooth = drag || goal || !support || peeking || activity === 'banner';
+    if (ui.bubble() || ui.tag()) ui.follow();
+    hovering(now);
+    const smooth = drag || goal || !support || peeking || activity === 'banner' || activity === 'flip' || activity === 'ball';
     timer = smooth ? requestAnimationFrame(step) : -setTimeout(step, 80);
   }
   function draw(now, activity, text) {
@@ -233,7 +247,7 @@
       if (Math.abs(dx) > 12) body.facing = Math.sign(dx);
       if (activity === 'idle') { animation = 'look'; index = dy < -40 ? 0 : dy > 30 ? 2 : 1; }
     }
-    sprite.draw({ animation, time: now - since, facing: body.facing, frame: index, night: night && settings.look.nightClothes, still: still(), look: settings.look, cloud: support === 'cloud' && !pin?.edge && pin?.y !== 1,
+    sprite.draw({ animation, time: now - since, facing: body.facing, frame: index, night: night && settings.look.nightClothes, still: still(), look: settings.look, sparkle: !!hover && settings.hover === 'sparkle', cloud: support === 'cloud' && !pin?.edge && pin?.y !== 1,
       text: activity === 'read' ? `${Math.max(1, Math.ceil(T.pomodoro.left(focus, Date.now()) / 60000))}M` : text });
     // Whole pixels keep the art crisp.
     const y = Math.round(body.y - lift);
@@ -241,6 +255,26 @@
     const top = goal?.rope ? T.boxOf(goal.el).top : 0;
     ropeEl.style.display = goal?.rope ? 'block' : 'none';
     if (goal?.rope) Object.assign(ropeEl.style, { left: `${Math.round(body.x)}px`, top: `${top}px`, height: `${Math.max(0, y - 90 - top)}px` });
+  }
+  // --- Hovering ---
+  // Heard when the person caused it; random antics stay silent unless they ask for those too.
+  let quietAct = false;
+  function noise(name) { if (settings.soloSound || clock() - byHand < 2500) sound.play(name); }
+  function setHover(on) {
+    if (on === !!hover) return;
+    hover = on ? clock() : 0; hoverSpot = null; shyDone = false;
+    buddyEl.classList.toggle('hover', on); buddyEl.dataset.hover = settings.hover;
+    if (!on) ui.name();
+    wake();
+  }
+  function hovering(now) {
+    if (!hover || drag) return;
+    if (notepadOpen() || ui.menuOpen() || ui.bubble()) { if (ui.tag()) ui.name(); return; }
+    const rest = now - hover;
+    if (settings.nameTag && rest > 600 && rest < 5000 && !ui.tag() && !['fall', 'banner', 'sleep'].includes(doing)) ui.name(pack.name, T.action(settings.gestures.click) ? `Click: ${T.action(settings.gestures.click).label.toLowerCase()}` : null);
+    if (rest >= 5000 && ui.tag()) ui.name();
+    if (!hoverSpot && rest > 350) { hoverSpot = { ...pointer }; feel('hover'); }
+    if (!shyDone && rest > 3500) { shyDone = true; if (Math.hypot(pointer.x - hoverSpot.x, pointer.y - hoverSpot.y) < 40) feel('linger'); }
   }
   function wake() {
     if (timer > 0) cancelAnimationFrame(timer); else clearTimeout(-timer);
@@ -256,7 +290,7 @@
     shown = want;
     host.style.setProperty('display', want ? 'block' : 'none', 'important');
     if (want) { queueMicrotask(() => { if (shown && unseen && !planned) openCard(); }); last = clock(); send('input'); if (!host.isConnected) document.documentElement.append(host); arrive(); wake(); }
-    else { endDrag(); planned = false; hideNotepad(); closeCard(); closePanel(); assist.clear(); ui.clear(); gestures.cancel(); ask({ type: 'spot', x: body.x / view().width }); }
+    else { setHover(false); sound.stop(); endDrag(); planned = false; hideNotepad(); closeCard(); closePanel(); assist.clear(); ui.clear(); gestures.cancel(); ask({ type: 'spot', x: body.x / view().width }); }
   }
   async function loadCharacter() {
     const id = settings.characterId, turn = ++loading;
@@ -270,13 +304,13 @@
   function dress() {
     if (!sprite) return;
     const s = size(), k = SCALE * s;
-    Object.assign(canvas.style, { width: `${sprite.width * k}px`, height: `${sprite.height * k}px`, left: `${-sprite.width * k / 2}px`, top: `${-sprite.feet * k}px`, opacity: settings.look.opacity });
+    Object.assign(canvas.style, { width: `${sprite.width * k}px`, height: `${sprite.height * k}px`, left: `${-sprite.width * k / 2}px`, top: `${-sprite.feet * k}px`, transformOrigin: `50% ${sprite.feet / sprite.height * 100}%`, opacity: settings.look.opacity });
     Object.assign(hit.style, { left: `${-36 * s}px`, top: `${-84 * s}px`, width: `${72 * s}px`, height: `${84 * s}px` });
     T.ROOM_ABOVE = 142 * s; ledgesStale = true;
   }
   // A new page, or back from another tab.
   function arrive() {
-    if (wasShown) { if (!still()) buddyEl.firstElementChild.animate([{ transform: 'scale(.2)', filter: 'brightness(3)' }, { transform: 'scale(1.12)' }, { transform: 'none' }], { duration: 320, easing: 'ease-out' }); return; }
+    if (wasShown) { if (hiddenAt && Date.now() - hiddenAt > 600000) feel('back'); hiddenAt = 0; if (!still()) buddyEl.firstElementChild.animate([{ transform: 'scale(.2)', filter: 'brightness(3)' }, { transform: 'scale(1.12)' }, { transform: 'none' }], { duration: 320, easing: 'ease-out' }); return; }
     wasShown = true;
     const page = performance.getEntriesByType('navigation')[0];
     if (page?.responseStatus >= 400) feel('error');
@@ -286,13 +320,15 @@
   async function greet() {
     const now = new Date(), part = T.partOfDay(now);
     if (!settings.greetings || tune.reserved || !await ask({ type: 'claim-greeting', key: `${now.toDateString()} ${part}` }) || !shown) return;
-    ui.say(T.greeting(part, pack.name));
+    ui.say(T.greeting(part, pack.name)); send('perform', { act: 'wave', ms: 2200 });
   }
   function feel(what) {
     const r = shown && moods.feel(what, clock(), tune);
     if (!r) return;
-    send('perform', r); sound.play(r.mood); wake();
+    if (r.forced) byHand = clock(); quietAct = r.silent && doing !== r.act;
+    send('perform', r); if (!r.silent && !T.ACT_SOUNDS[r.act]) noise(r.mood); wake();
   }
+  const doTrick = (act) => { byHand = clock(); if (doing === act) since = clock(); send('perform', { act, ms: T.TRICKS[act], forced: true }); };
   function useSettings(next) {
     const changed = settings && settings.characterId !== next.characterId;
     settings = next; tune = T.tuning(settings); send('tune', tune); setQuiet(); dress(); ui.setTheme(settings.theme); sound.configure(settings); refresh();
@@ -419,16 +455,17 @@
     capturing = true; host.style.setProperty('opacity', '0', 'important');      // stay out of the picture
     let reply;
     try { await nextFrame(); reply = await ask({ type: 'capture' }); } finally { host.style.removeProperty('opacity'); capturing = false; }
-    need(reply);
+    need(reply); byHand = clock(); noise('shutter');
     if (!still()) canvas.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(6)' }, { filter: 'brightness(1)' }], { duration: 380 });
     if (reply.preview) return openPanel(`shot/${reply.id}`);
     ui.say('Screenshot saved to Downloads.', { buttons: [['View and edit', () => openPanel(`shot/${reply.id}`)]] });
     feel('success');
   }
-  const keep = async (what, done) => { const r = need(await ask({ type: 'save', ...what })); ui.say(r.again ? 'Already in the backpack. Moved to the top.' : done, { buttons: [['Open backpack', () => openPanel('backpack')]] }); feel('success'); };
+  const keep = async (what, done) => { const r = need(await ask({ type: 'save', ...what })); ui.say(r.again ? 'Already in the backpack. Moved to the top.' : done, { buttons: [['Open backpack', () => openPanel('backpack')]] }); feel('saved'); };
   const glide = (top) => scrollTo({ top, behavior: still() ? 'auto' : 'smooth' });
   const ACT = {
-    menu: () => ui.openMenu('menu'), 'tools-menu': () => ui.openMenu('tools-menu'), 'pet-menu': () => ui.openMenu('pet-menu'),
+    ...Object.fromEntries(Object.keys(T.TRICKS).map((act) => [act, () => doTrick(act)])),
+    'tricks-menu': () => ui.openMenu('tricks-menu'), menu: () => ui.openMenu('menu'), 'tools-menu': () => ui.openMenu('tools-menu'), 'pet-menu': () => ui.openMenu('pet-menu'),
     screenshot, 'open-notes': () => toggleNotepad(),
     'save-page': () => keep({ kind: 'page' }, 'Page saved to the backpack.'),
     'copy-url': async () => { await copyText(location.href); ui.say('Page address copied.'); feel('success'); },
@@ -439,7 +476,7 @@
     'scroll-top': () => glide(0), 'scroll-bottom': () => glide(document.documentElement.scrollHeight),
     'show-pet': () => ask({ type: 'set-enabled', on: true }), 'hide-pet': () => ask({ type: 'set-enabled', on: false }), 'hide-here': () => ask({ type: 'hide-site' }),
     talk: async () => { if (!(await ask({ type: 'talk' }))?.ok) throw new Error('Not right now. Try again in a moment.'); },
-    'come-down': () => { if (support === 'cloud') leave(); else ui.say('Already on the loose!'); }, 'show-time': () => showTime(), pat: () => { send('pet'); patted(); },
+    'come-down': () => { if (support === 'cloud') leave(); else ui.say('Already on the loose!'); }, 'show-time': () => showTime(), pat: () => { byHand = clock(); send('pet'); patted(); },
   };
   for (const [id, view_] of Object.entries({ 'open-backpack': 'backpack', settings: 'settings', 'command-center': 'commands', calculator: 'calculator', 'text-tools': 'text', 'qr-code': 'qr', tabs: 'tabs', timer: 'timer', wardrobe: 'wardrobe', photo: 'photo', achievements: 'achievements' })) ACT[id] = () => { if (!openPanel(view_)) throw new Error('Your buddy is hidden here.'); };
   async function run(id) {
@@ -456,9 +493,9 @@
     }]) });
     return true;
   }
-  function patted() { sound.play('happy'); ask({ type: 'award', kind: 'pet' }); if (moods.touch(clock())) feel('playful'); }
+  function patted() { byHand = clock(); sound.play('voice'); ask({ type: 'award', kind: 'pet' }); if (moods.touch(clock())) feel('playful'); }
 
-  const ui = T.createUI({ root, host, view, listen, run, anchor: () => ({ x: body.x, y: body.y, half: 40 * size(), tall: 90 * size() }), onMenu: (on) => { send('attend', { on }); wake(); } });
+  const ui = T.createUI({ root, host, view, listen, run, anchor: () => ({ x: body.x, y: body.y, half: 40 * size(), tall: 90 * size() }), onMenu: (on) => { if (on) { byHand = clock(); noise('pop'); } send('attend', { on }); wake(); }, onPoint: () => { byHand = clock(); noise('tick'); } });
   const assist = T.createAssist({ ui, host, view, listen, copyText, ask, keep, still, settings: () => settings, active: () => shown, onAct: () => { feel('success'); wake(); } });
   Object.assign(ACT, { 'page-outline': assist.outline, 'page-info': assist.info, 'inspect-element': assist.inspect, 'reading-mode': assist.reading });
   // Offer the way back to where reading stopped. It never scrolls by itself.
@@ -482,6 +519,15 @@
     else send('input');
     pointer = { x: e.clientX, y: e.clientY, t: now };
   }, { capture: true });
+  listen(hit, 'pointerenter', (e) => { if (e.pointerType !== 'touch' && !drag) setHover(true); });
+  listen(hit, 'pointerleave', () => { if (!drag) setHover(false); });
+  // Things that happen on the page. Only that they happened is used, never what was copied or played.
+  listen(document, 'copy', (e) => { if (e.isTrusted && e.target !== host) feel('copied'); }, { capture: true });
+  listen(document, 'playing', (e) => { if (e.isTrusted && !e.target.muted && e.target.volume > 0 && !(e.target.duration < 10)) feel('music'); }, { capture: true });
+  const GONE = 'The internet went away. I am still here.';
+  const news = (what, text) => { if (!shown) return; feel(what); if ((!ui.bubble() || ui.bubble().firstChild.textContent === GONE) && !ui.menuOpen()) ui.say(text, { ms: 5000 }); };
+  listen(window, 'offline', () => news('offline', GONE));
+  listen(window, 'online', () => news('online', 'We are back online!'));
   for (const type of ['keydown', 'pointerdown', 'wheel']) listen(window, type, (e) => { if (e.isTrusted && shown) send('input'); }, { capture: true });
   listen(window, 'keydown', (e) => { if (e.isTrusted) typedAt = clock(); }, { capture: true });
   listen(document.documentElement, 'pointerleave', () => { pointer = { x: -999, y: -999, t: 0 }; });
@@ -497,7 +543,9 @@
     if (drag) {
       const now = clock(), dt = Math.max(1, now - drag.t);
       if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) return;
-      if (!drag.moved) { drag.moved = true; gestures.cancel(); ui.closeMenu(true); ui.hush(); pin = null; peeking = false; setQuiet(); if (goal?.rope) goal.rope = false; support = null; send('landed'); send('drag'); wake(); }
+      if (!drag.moved) { drag.moved = true; gestures.cancel(); ui.closeMenu(true); ui.hush(); pin = null; peeking = false; setQuiet(); if (goal?.rope) goal.rope = false; support = null; send('landed'); send('drag'); ui.name(); shakes = []; byHand = now; noise('lift'); wake(); }
+      const way = Math.sign(e.clientX - drag.x);
+      if (way && way !== drag.way) { if (Math.abs(e.clientX - (drag.turnX ?? drag.x0)) > 24) shakes.push(now); drag.way = way; drag.turnX = drag.x; }
       drag.vx = 0.6 * drag.vx + 0.4 * (e.clientX - drag.x) / dt; drag.vy = 0.6 * drag.vy + 0.4 * (e.clientY - drag.y) / dt;
       Object.assign(drag, { x: e.clientX, y: e.clientY, t: now });
       body.x = e.clientX; body.y = Math.min(e.clientY + 60, view().height);
@@ -515,7 +563,7 @@
   listen(hit, 'pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault(); e.stopPropagation(); hit.setPointerCapture(e.pointerId);
-    gestures.down(); lastTouch = e.pointerType;
+    gestures.down(); lastTouch = e.pointerType; ui.name(); byHand = clock();
     drag = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t: clock(), vx: 0, vy: 0, moved: false };
   }, { passive: false });
   function endDrag() {
@@ -523,14 +571,15 @@
     const { moved, vx, vy, t } = drag;
     drag = null;
     if (!moved) return false;
-    send('drop');
+    send('drop'); byHand = clock(); setHover(false);
+    const whirled = shakes.filter((at) => clock() - at < 2000).length >= 5; shakes = [];
     const fresh = clock() - t < 80;
     const thrown = fresh && Math.hypot(vx, vy) > 0.7;
-    if (settings.putDown === 'stay' && !thrown) { goal = null; putDown(); wake(); return true; }
+    if (settings.putDown === 'stay' && !thrown) { goal = null; putDown(); squash(0.6); noise('land'); if (whirled) feel('dizzy'); wake(); return true; }
     if (settings.putDown === 'stay') ask({ type: 'spot', x: body.x / view().width, pin: null });
     goal = { rope: true };        // lets leave() treat him as off the ground
     leave(fresh ? { vx: T.clamp(vx, -1.4, 1.4), vy: T.clamp(vy, -1.6, 1) } : {});
-    goal = null; wake();
+    goal = null; if (thrown) noise('whoosh'); if (whirled) feel('dizzy'); wake();
     return true;
   }
   listen(hit, 'pointerup', (e) => { if (drag && !endDrag()) gestures.up({ shift: e.shiftKey, alt: e.altKey }); });
@@ -561,7 +610,7 @@
   }, { passive: false });
 
   // --- Page and extension events ---
-  listen(document, 'visibilitychange', () => { if (document.visibilityState === 'visible') hello(); else refresh(); });
+  listen(document, 'visibilitychange', () => { if (document.visibilityState === 'visible') hello(); else { hiddenAt = Date.now(); refresh(); } });
   listen(window, 'pageshow', (e) => { if (e.persisted) hello(); });
   listen(window, 'pagehide', () => { if (shown) ask({ type: 'spot', x: body.x / view().width }); });
   listen(document, 'fullscreenchange', refresh);
@@ -610,6 +659,6 @@
     try { chrome.runtime.onMessage.removeListener(onMessage); } catch { /* the old extension is gone */ }
   }
   // Lives in the extension's private world; web pages cannot reach it.
-  T.buddy = { destroy, body, send, look: () => ({ name: pack?.name, lift, doing, shown, support, goal, faded, night, card: !!card && cardReady, notepad: notepadOpen(), pin, menu: ui.menuOpen(), says: ui.bubble()?.firstChild.textContent ?? null, sheet: ui.sheet()?.dataset.id ?? null, panel: !!panel && panelReady }), run, root, usePin, assist, ui, ledges: () => T.scanLedges(document, view()) };
+  T.buddy = { destroy, body, send, look: () => ({ name: pack?.name, lift, doing, shown, support, goal, faded, night, card: !!card && cardReady, notepad: notepadOpen(), pin, menu: ui.menuOpen(), hover: !!hover, tag: ui.tag()?.firstChild.textContent ?? null, says: ui.bubble()?.firstChild.textContent ?? null, sheet: ui.sheet()?.dataset.id ?? null, panel: !!panel && panelReady }), run, root, usePin, assist, ui, ledges: () => T.scanLedges(document, view()) };
   hello(true);
 })();

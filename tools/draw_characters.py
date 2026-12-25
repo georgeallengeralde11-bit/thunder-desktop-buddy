@@ -8,7 +8,7 @@ rgb = lambda d: {k: tuple(int(v[i:i + 2], 16) for i in (0, 2, 4)) + (255,) for k
 C = rgb(dict(
     line='221f3d', body='6a6fa3', dark='515588', ear='444873', mane='f1ecff', mane2='c5bbe6',
     bolt='ffd84a', bolt2='f2a32c', eye='15132b', white='ffffff', glint='7d78c9', blush='f58fa8', nose='17152b',
-    paper='fff0a3', paper2='e8c860', screen='8ce6ff', metal='8b90b3', metal2='5b5f84', pencil='f08a3c', book='c9485b', cloth='a9d4ff', cloth2='6f9fe0', cloth3='5580c4'))
+    paper='fff0a3', paper2='e8c860', screen='8ce6ff', metal='8b90b3', metal2='5b5f84', pencil='f08a3c', book='c9485b', cloth='a9d4ff', cloth2='6f9fe0', cloth3='5580c4', biscuit='dfa35c', biscuit2='b87a3a'))
 WHO = 'thunder'          # the character being drawn
 NIGHT = False            # pyjamas on?
 BARE = False             # without the collar or scarf the character comes with
@@ -183,6 +183,7 @@ def eye_pair(f, x, y, eyes, look):
         elif eyes == 'wide':
             f.dots(rows(ex - 2, ey - 2, '..###..', '.#####.', '#######', '#######', '#######', '.#####.', '..###..'), 'white')
             f.dots(rows(ex, ey, '###', '###', '###'), 'eye'); f.dots({(ex, ey)}, 'white')
+        elif eyes == 'dizzy': f.dots(rows(ex - 1, ey, '#...#', '.#.#.', '..#..', '.#.#.', '#...#'), 'eye')
         elif eyes == 'happy': f.dots(rows(ex, ey + 1, '.##.', '#..#'), 'eye')
         elif eyes == 'shut': f.dots(rows(ex, ey + 2, '#..#', '.##.'), 'eye')
 
@@ -314,8 +315,8 @@ def side(legs=(0, 0, 0, 0), bob=0, dx=0, dy=0, lift=0, squash=0, **face):
     return f
 
 
-def front(paws=((-6, 0), (6, 0)), bob=0, feet=True, dx=0, lift=0, behind=None, prop=None, hang=False, turn=0, step=(0, 0), **face):
-    """Sitting view. paws: offsets from the belly; negative y lifts the paw."""
+def front(paws=((-6, 0), (6, 0)), bob=0, feet=True, dx=0, lift=0, behind=None, prop=None, hang=False, turn=0, step=(0, 0), over=False, **face):
+    """Sitting view. paws: offsets from the belly; negative y lifts the paw. over: raised paws go in front of the face."""
     f = Frame()
     if behind: behind(f)
     tail(f, 3, 23 + bob, lift)
@@ -328,22 +329,22 @@ def front(paws=((-6, 0), (6, 0)), bob=0, feet=True, dx=0, lift=0, behind=None, p
         for x, up in zip((16, 32), step):
             f.part(oval(x, (45 if not hang else 44) - up, wide, 1.9 if not hang else 3), fill, shade, off=(0, 1))
             if WHO == 'clover': f.dots(box(x - 1, 45 - up, 3, 1), 'inner')
-    high = [p for p in paws if p[1] < -14]
+    high = [p for p in paws if p[1] < -14 and not over]
     for px, py in high: arm(f, px, py, bob)
     mane(f, 24 + dx // 2, 31 + bob, 9)
     head(f, 24 + dx, 19 + bob, turn=turn, **face)
     if prop: prop(f)
     for p in paws:
-        if p not in high: arm(f, *p, bob)
+        if p not in high: arm(f, *p, bob, over)
     return f
 
 
 def LIMB(): return ('limb', 'limb2') if 'limb' in C else ('body', 'dark')
 
 
-def arm(f, px, py, bob):
+def arm(f, px, py, bob, over=False):
     x, y = 24 + px, 40 + bob + py
-    if py < -14: f.part({(i, j) for i in range(x - 2, x + 3) for j in range(y, 34)}, *LIMB(), off=(1, 0))
+    if py < -14 and not over: f.part({(i, j) for i in range(x - 2, x + 3) for j in range(y, 34)}, *LIMB(), off=(1, 0))
     f.part(oval(x, y, 2.8, 2.6), *LIMB(), off=(0, 1))
 
 
@@ -455,6 +456,14 @@ def carrot(left):
     return draw
 
 
+def cookie(bites):
+    def draw(f):
+        whole = oval(24, 32, 5.8, 5.4)
+        for i in range(bites): whole -= oval(29 - i * 4.4, 27.4 + i * 0.5, 3, 3)
+        f.part(whole, 'biscuit', 'biscuit2', off=(0, 1)); f.dots({(21, 31), (25, 34), (22, 35), (26, 31), (23, 29)} & whole, 'line')
+    return draw
+
+
 def lifted(f, by):
     """The same pose, off the ground."""
     f.px = {(x, y - by): c for (x, y), c in f.px.items()}; f.tag = {(x, y - by): n for (x, y), n in f.tag.items()}
@@ -491,6 +500,19 @@ def poses():
         'read': (1300, [front(((-9, 2), (9, 2)), prop=book(0), look=(-1, 1), mouth='none'), front(((-9, 2), (9, 2)), prop=book(0), look=(0, 1), mouth='none'), front(((-9, 2), (9, 2)), prop=book(0), look=(1, 1), mouth='none'), front(((-9, 2), (3, -6)), prop=book(1), look=(0, 1), mouth='smile')]),
         'celebrate': (190, [front(((-14, -14), (14, -14)), bob=-1, hang=True, eyes='happy', mouth='open', ears=2, lift=2), front(((-13, -8), (13, -8)), bob=1, eyes='happy', mouth='open')]),
         'coffee': (800, [front(((-5, 2), (5, 2)), prop=mug(20, 36)), front(((-5, 2), (5, 2)), prop=mug(20, 36), eyes='happy'), front(((-5, -8), (5, -8)), prop=mug(20, 26), eyes='shut', mouth='none'), front(((-5, -8), (5, -8)), prop=mug(20, 26), eyes='shut', mouth='none'), front(((-5, 2), (5, 2)), prop=mug(20, 36), eyes='happy', mouth='open')]),
+        # Tricks and reactions. New ones go at the end, so older frames keep their places.
+        'wave': (190, [front(((-5, 4), (15, -14)), eyes='happy', mouth='open'), front(((-5, 4), (17, -8)), dx=1, lift=1, eyes='happy', mouth='open')]),
+        'giggle': (130, [front(((-3, -10), (3, -10)), dx=-1, eyes='happy', mouth='none'), front(((-3, -10), (3, -10)), dx=1, bob=1, eyes='happy', mouth='none')]),
+        'peekaboo': (420, [front(((-6, -20), (5, -20)), over=True, eyes='shut'), front(((-6, -20), (5, -20)), over=True, bob=1, eyes='shut'), front(((-6, -20), (5, -20)), over=True, eyes='shut'), front(((-14, -13), (14, -13)), bob=-1, eyes='wide', mouth='open', ears=2, lift=2), front(((-13, -11), (13, -11)), eyes='happy', mouth='open', ears=2, lift=2)]),
+        'sing': (300, [front(((-9, -5), (9, -7)), dx=-1, eyes='shut', mouth='open'), front(((-9, -6), (9, -6)), eyes='happy', mouth='o'), front(((-9, -7), (9, -5)), dx=1, lift=1, eyes='shut', mouth='open'), front(((-9, -6), (9, -6)), eyes='happy', mouth='o')]),
+        'ball': (250, [front(((-11, -6), (11, -6)), look=(0, -1)), front(((-11, -4), (11, -4)), bob=1, look=(0, -1), mouth='open')]),
+        'snack': (260, [front(((-7, -6), (7, -6)), prop=cookie(0), eyes='open', mouth='open'), front(((-7, -6), (7, -6)), prop=cookie(1), eyes='happy', mouth='chew'), front(((-7, -6), (7, -6)), bob=1, prop=cookie(1), eyes='happy', mouth='chew'), front(((-7, -6), (7, -6)), prop=cookie(2), eyes='happy', mouth='open'), front(((-7, -6), (7, -6)), bob=1, prop=cookie(2), eyes='happy', mouth='chew'), front(((-7, -6), (7, -6)), prop=cookie(3), eyes='happy', mouth='chew'), front(((-4, -4), (4, -4)), bob=1, eyes='shut', mouth='chew'), front(down, eyes='happy', mouth='open', lift=2)], True),
+        'exercise': (270, [front(((-8, 3), (8, 3)), bob=1), lifted(front(((-15, -18), (15, -18)), bob=2, hang=True, eyes='happy', mouth='open', ears=2, lift=2), 3)]),
+        'sneeze': (260, [front(down, eyes='shut', mouth='o'), front(((-5, 4), (4, -8)), bob=-1, eyes='shut', mouth='yawn', ears=1), front(((-5, 4), (4, -8)), bob=-1, eyes='shut', mouth='yawn', ears=1), front(((-5, 0), (5, 0)), bob=4, eyes='shut', mouth='open', ears=-2), front(down, bob=1, eyes='wide', mouth='none'), front(down, eyes='happy')], True),
+        'flip': (100, [front(((-8, 3), (8, 3)), bob=3, eyes='shut'), front(((-8, 3), (8, 3)), bob=3), *[front(((-13, -11), (13, -11)), hang=True, eyes='happy', mouth='open', ears=2)] * 7, front(((-8, 2), (8, 2)), bob=3, eyes='happy'), front(((-14, -13), (14, -13)), bob=-1, eyes='happy', mouth='open', lift=2)], True),
+        'shy': (600, [front(((-8, -10), (7, -10)), eyes='happy', dx=-1), front(((-8, -10), (7, -10)), eyes='shut', dx=1, bob=1)]),
+        'dizzy': (210, [front(((-10, 0), (8, 3)), dx=-2, eyes='dizzy', mouth='o'), front(((-9, 2), (9, 2)), bob=1, eyes='dizzy', mouth='o'), front(((-8, 3), (10, 0)), dx=2, eyes='dizzy', mouth='o'), front(((-9, 2), (9, 2)), bob=1, eyes='dizzy', mouth='o')]),
+        'clap': (140, [front(((-3, -6), (3, -6)), eyes='happy', mouth='open'), front(((-10, -8), (10, -8)), bob=-1, eyes='happy', mouth='open', lift=1)]),
     }
 
 

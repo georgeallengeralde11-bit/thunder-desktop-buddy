@@ -94,8 +94,29 @@
 
     const LEAF = ['......r......', '.....rrr.....', '.r...ryr...r.', '.rrr.ryr.rrr.', '..rrrryrrrr..', 'r..rrryrrr..r', 'rrryrryrryrrr', '.rrryryryrrr.', '...rryyyrr...', '..rrrryrrrr..', '......y......', '......y......'];
 
+    const note = (x, y, two, colour) => { for (const [o, c] of [[1, LINE], [0, colour]]) { dot(x - o, y + 5 - o, 3 + 2 * o, 2 + 2 * o, c); dot(x + 2 - o, y - o, 1 + 2 * o, 6 + 2 * o, c); if (two) { dot(x + 2 - o, y - o, 6 + 2 * o, 2 + 2 * o, c); dot(x + 7 - o, y - o, 1 + 2 * o, 5 + 2 * o, c); dot(x + 5 - o, y + 4 - o, 3 + 2 * o, 2 + 2 * o, c); } else dot(x + 3 - o, y + 1 - o, 2 + 2 * o, 1 + 2 * o, c); } };
+    const COLOURS = ['#ff7d9c', '#ffd84a', '#6fd08c', '#7fb4ff', '#b48cff'];
+    Object.assign(effects, {
+      wave(t) { const n = Math.floor(t / 190) % 2; for (const [x, y] of [[66, 38], [70, 46]]) dot(x + n * 2, y, 2, 4, '#7fb4ff'); },
+      giggle(t) { for (let i = 0; i < 4; i++) if ((Math.floor(t / 130) + i) % 2) dot([16, 20, 62, 66][i], [44, 36, 36, 44][i], 3, 2, '#f2a32c'); },
+      sing(t) { for (let i = 0; i < 3; i++) { const p = (t / 2100 + i / 3) % 1; g.globalAlpha = Math.min(1, 3 - 3 * p); note(Math.round(58 + i * 3 + Math.sin(p * 8 + i) * 5 - (i === 1 ? 46 : 0)), Math.round(40 - p * 32), i === 2, COLOURS[(i * 2) % 5]); } g.globalAlpha = 1; },
+      sneeze(t) { const p = (t - 780) / 520; if (p < 0 || p > 1) return; g.globalAlpha = 1 - p; for (let i = 0; i < 9; i++) disc(Math.round(42 + (i - 4) * (3 + p * 7)), Math.round(64 + ((i * 5) % 7) - 3), 2 + (i % 2), i % 3 ? '#dfeaff' : '#9cc4ee'); g.globalAlpha = 1; },
+      exercise(t) { for (let i = 0; i < 4; i++) { const p = (t / 540 + i / 4) % 1; dot([20, 64, 16, 68][i] + (i % 2 ? 1 : -1) * p * 5, 44 + i * 2 - Math.sin(p * 3) * 6, 2, 3, '#7cc4f4'); } },
+      shy(t) { const p = (t / 1500) % 1; outlined('heart', 58, 32 - p * 14, '#ff7d9c'); },
+      dizzy(t) { for (let i = 0; i < 4; i++) { const a = t / 260 + i * Math.PI / 2; outlined('spark', Math.round(41 + Math.cos(a) * 19), Math.round(31 + Math.sin(a) * 5), COLOURS[[1, 0, 3, 2][i]]); } },
+      clap(t) { if (Math.floor(t / 140) % 2 === 0) for (const [x, y] of [[29, 58], [53, 58], [34, 52], [48, 52]]) dot(x, y, 2, 2, '#ffd84a'); },
+      sparkle(t) { for (let i = 0; i < 6; i++) { const p = (t / 900 + i * 0.37) % 1, s = p < 0.25 || p > 0.75 ? 0 : 1, x = 10 + (i * 41) % 64, y = 28 + (i * 23) % 42; for (const [o, c] of [[1, LINE], [0, '#fff3a8']]) { if (o && !s) continue; dot(x - s - o, y - o, 1 + 2 * s + 2 * o, 1 + 2 * o, c); dot(x - o, y - s - o, 1 + 2 * o, 1 + 2 * s + 2 * o, c); } } },
+    });
+
     // Drawn in front of the character and turned with it. x grows the way it faces.
     const props = {
+      // top: where the head, or the hat on it, ends.
+      ball(t, top) {
+        const p = (t % 500) / 500, y = Math.round(top - 6 - 4 * p * (1 - p) * 15), x = 42 + Math.round(Math.sin(t / 700) * 2), turn = Math.floor(t / 125) % 4;
+        disc(x, y, 6, LINE); disc(x, y, 5, '#ff7d5c');
+        const [i, j] = [[-1, -1], [1, -1], [1, 1], [-1, 1]][turn]; dot(x - 5, y, 11, 1, '#fff6d8'); dot(x, y - 5, 1, 11, '#fff6d8'); dot(x + i * 2 - 1, y + j * 2 - 1, 2, 2, '#ffffff');
+      },
+      snack(t) { if (t > 260 && t < 1600) for (let i = 0; i < 3; i++) { const p = (t / 520 + i / 3) % 1; dot(42 + (i - 1) * (4 + p * 6), 63 + p * 13, 2, 2, i % 2 ? '#dfa35c' : '#b87a3a'); } },
       cup(t) {
         const push = Math.min(3, Math.floor(t / 320)) * 3, fell = Math.max(0, t - 1150);
         const x = 55 + push + Math.min(6, fell / 60), y = 70 + (fell / 1000) ** 2 * 90;
@@ -151,9 +172,9 @@
     const inFrame = (x, y, w, h, colour) => dot(LEFT + Math.round(x), TOP + Math.round(y), w, h, colour);
 
     // still: hold one frame, for people who ask for reduced motion.
-    return { width: W, height: H + BELOW, feet: H, draw({ animation, time, facing, frame, text, still, night, cloud: resting, look = {} }) {
+    return { width: W, height: H + BELOW, feet: H, draw({ animation, time, facing, frame, text, still, night, cloud: resting, look = {}, sparkle = false }) {
       const { frames, ms, once } = pack.animations[animation];
-      const f = frames[frame ?? (still ? 0 : once ? Math.min(Math.floor(time / ms), frames.length - 1) : Math.floor(time / ms) % frames.length)];
+      const f = frames[frame ?? (still ? (animation === 'flip' ? frames.length - 1 : 0) : once ? Math.min(Math.floor(time / ms), frames.length - 1) : Math.floor(time / ms) % frames.length)];
       g.clearRect(0, 0, W, H + BELOW);
       const t = still ? 600 : time;
       if (resting) for (const [c, o] of [[LINE, 1], ['#ffffff', 0]]) {
@@ -163,16 +184,23 @@
       if (animation === 'banner') effects.banner(t, text);
       g.save();
       if (facing < 0) { g.translate(W, 0); g.scale(-1, 1); }
+      if (animation === 'flip' && !still) {                 // one turn in the air, in quarter turns so the pixels stay square
+        const p = T.clamp((time - 200) / 700, 0, 1);
+        g.translate(0, -Math.round(Math.sin(p * Math.PI) * 14));
+        const q = Math.floor(p * 4 + 0.5) % 4;
+        if (q) { g.translate(42, 54); g.rotate(-q * Math.PI / 2); g.translate(-42, -54); }
+      }
       const on = T.wearing(look), fit = pack.fit[f];
       const dressed = on.hat !== 'none' || on.clothes !== 'none' || on.neck !== 'own' || on.back !== 'none';      // your own choice replaces the pyjamas; glasses go with them
       if (on.back !== 'none') T.wearBehind(inFrame, look, fit, t);
       g.drawImage(on.neck !== 'own' ? pack.bare : night && !dressed ? pack.night : pack.day, (f % pack.columns) * 48, Math.floor(f / pack.columns) * 48, 48, 48, LEFT, TOP, 48, 48);
       if (dressed || on.face !== 'none') T.wearOver(inFrame, look, fit, layerAt(f, on.neck !== 'own'), t);
       if (on.hat !== 'none') T.drawHat(dot, on.hat, [LEFT + pack.hats[f][0], TOP + pack.hats[f][1]], LINE);
-      if (animation === 'signature') props[pack.signature]?.(t);
+      props[animation === 'signature' ? pack.signature : animation]?.(t, TOP + pack.hats[f][1] - (on.hat === 'none' ? 1 : (T.HATS[on.hat].art.length - (T.HATS[on.hat].y ?? 0) + 1)));
       g.restore();
       const effect = animation === 'signature' || animation === 'startled' ? pack[animation] : animation;
       if (effect !== 'banner') effects[effect]?.(t, text);
+      if (sparkle) effects.sparkle(t);
     } };
   };
 })();
