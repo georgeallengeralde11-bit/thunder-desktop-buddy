@@ -7,7 +7,8 @@ import path from 'node:path';
 import assert from 'node:assert';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
-const EXT = path.resolve(import.meta.dirname, '../extension');
+// EXT=folder checks another copy, such as an unpacked store zip.
+const EXT = process.env.EXT ? path.resolve(process.env.EXT) : path.resolve(import.meta.dirname, '../extension');
 const SHOTS = process.argv[2];
 
 const PAGE = `<!doctype html><title>Demo</title><style>body{font:16px system-ui;margin:0;background:#f4f1ea}main{max-width:760px;margin:0 auto;padding:130px 20px 1600px}
