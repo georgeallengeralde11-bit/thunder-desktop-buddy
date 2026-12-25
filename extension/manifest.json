@@ -71,6 +71,7 @@
         "src/body.js",
         "src/ledges.js",
         "src/hats.js",
+        "src/wear.js",
         "src/sprites.js",
         "src/actions.js",
         "src/gestures.js",

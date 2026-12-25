@@ -20,6 +20,7 @@
     A('inspect-element', 'Inspect', 'target', 'Point at something to see its size, font and colours', 'element css'),
     A('tabs', 'Tabs', 'tabs', 'Switch, tidy, group and save tabs', 'switcher duplicates sessions'),
     A('timer', 'Timer setup', 'clock', 'Focus and break lengths', 'pomodoro break'),
+    A('wardrobe', 'Wardrobe', 'star', 'Hats, clothes, glasses and more', 'dress outfit costume wear hat clothes accessories customize'),
     A('photo', 'Photo booth', 'photo', 'Take a picture of your buddy', 'pet photo mode'),
     A('achievements', 'Achievements', 'star', 'Level, rewards and collection', 'experience xp collectibles'),
     A('scroll-top', 'Scroll to top', 'up', 'Go to the start of the page', 'scroll to top'),
@@ -39,7 +40,7 @@
   T.MENUS = {
     menu: ['screenshot', 'open-notes', 'save-page', 'copy-url', 'toggle-timer', 'open-backpack', 'reading-mode', 'page-outline', 'settings'],
     'tools-menu': ['command-center', 'calculator', 'text-tools', 'qr-code', 'page-info', 'inspect-element', 'tabs', 'timer', 'photo'],
-    'pet-menu': ['settings', 'pat', 'show-time', 'come-down', 'photo', 'achievements', 'command-center', 'hide-here', 'hide-pet'],
+    'pet-menu': ['settings', 'wardrobe', 'pat', 'show-time', 'come-down', 'photo', 'achievements', 'hide-here', 'hide-pet'],
   };
   // Best matches first: the start of a name beats the middle, and a name beats a keyword.
   T.findActions = (query) => {

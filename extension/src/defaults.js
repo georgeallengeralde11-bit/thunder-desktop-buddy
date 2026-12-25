@@ -7,7 +7,7 @@
     dropText: true, dropLink: true, putDown: 'stay', sensitivity: 'normal',
     shotPreview: false, selectionBar: true, progressBar: true, linkPreview: false, rememberScroll: false,
     personality: 'balanced', frequency: 'normal', greetings: true, chats: true, sound: false, volume: 0.4, theme: 'auto',
-    look: { hat: 'none', scale: 1, opacity: 1, nightClothes: true },
+    look: { hat: 'none', clothes: 'none', neck: 'own', face: 'none', back: 'none', tints: {}, scale: 1, opacity: 1, nightClothes: true },
     timer: { focus: 25, short: 5, long: 15, every: 4, auto: false },
   };
   const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);

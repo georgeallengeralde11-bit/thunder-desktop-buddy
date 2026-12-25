@@ -48,4 +48,8 @@ input[type=range] { width: 100%; accent-color: var(--ring); }
 .big { font-size: 46px; line-height: 56px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
 .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .keys button { padding: 10px 0; font-size: 16px; }
 .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 6px; } .picks button { padding: 6px 2px; font-size: 12px; } .picks canvas { display: block; margin: 0 auto 2px; width: 72px; image-rendering: pixelated; }
+.dressing { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; } .dressing > div { flex: 1; display: grid; gap: 7px; }
+.mirror { width: 168px; height: 160px; object-fit: cover; object-position: top; image-rendering: pixelated; background: var(--card); border: 2px solid var(--line); flex: none; }
+.swatches { display: flex; gap: 5px; margin-top: 8px; } .swatches button { flex: 1; min-width: 0; height: 26px; padding: 0; } .swatches button[aria-pressed=true] { outline: 3px solid var(--ring); outline-offset: 1px; }
+.swatches + .picks, .tabs + .picks { margin-top: 10px; } .picks button { white-space: normal; line-height: 15px; } .picks .soft { display: block; font-weight: 400; font-size: 11px; line-height: 14px; }
 .bar { height: 12px; border: 2px solid var(--line); background: var(--card); } .bar i { display: block; height: 100%; background: var(--ring); }

@@ -8,6 +8,11 @@ A pixel art buddy who lives on the pages you visit and keeps your notes. Choose 
 
 ![The quick menu, the backpack and reading mode](docs/companion-preview.png)
 
+## Wardrobe
+Right-click your buddy and choose **Wardrobe**. There are hats, clothes, neckwear, glasses and things for the back. Wear one of each at once, and pick a colour for many of them. **Surprise me** puts together an outfit by chance. Some hats are earned in Achievements. An outfit replaces the night pyjamas.
+
+![Twelve outfits on the eight characters](docs/wardrobe-preview.png)
+
 ## Reminders, focus and time of day
 - **Reminders:** in any note or checklist item, write `@` and a time, then what to do: `@3pm call Sam`, `@15:00 call Sam`, `@tomorrow 9am bins`, `@in 20 min stretch`. A time without am or pm uses the 24-hour clock. The notepad shows the day and time it understood.
 - **Focus timer:** toolbar button, then 15, 25 or 45 minutes.

@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { URL_, ctx, sw, extId, wait, fresh, notepad, shot, center, stored, check, openPad, set, plan, finish } from './harness.mjs';
-plan(40);
+plan(42);
 
 const panel = async (page) => {
   for (let i = 0; i < 60; i++) { const f = page.frames().find((x) => x.url().includes('panel.html')); if (f && await f.locator('body[data-ready]').count().catch(() => 0)) return f; await wait(100); }
@@ -191,8 +191,8 @@ await check('hats: worn on the page, day and night, and earned ones appear', asy
   const [page, t] = await fresh(); await sw.evaluate(() => chrome.storage.local.remove('progress')); const look = { hat: 'beanie', scale: 1, opacity: 1, nightClothes: true }; await set({ look, quiet: true }); await wait(300);
   const red = () => t('(()=>{const c=Thunder.buddy.root.querySelector(".buddy canvas"),d=c.getContext("2d").getImageData(0,0,c.width,c.height).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]===224&&d[i+1]===72&&d[i+2]===90)n++;return n})()'); assert.ok(await red() > 10); await shot(page, 'hat');
   await set({ look: { ...look, hat: 'none' }, quiet: true }); await wait(300); assert.equal(await red(), 0);
-  let p = await own('settings'); const list = () => p.getByLabel('Wears').locator('option').allTextContents(); assert.deepEqual(await list(), ['Nothing', 'Snow beanie', 'Sun hat', 'Rain hat']);
-  for (let i = 0; i < 5; i++) await sw.evaluate(() => award('save')); await p.reload(); await p.locator('body[data-ready]').waitFor(); assert.ok((await list()).includes('Party hat')); await p.getByLabel('Buddy', { exact: true }).selectOption('mochi'); await t.until((l) => l.name === 'Mochi'); await p.close();
+  let p = await own('settings'); const crown = async () => { const w = await own('wardrobe'); await w.locator('[data-wear=party]').waitFor(); const open = await w.locator('[data-wear=party]').isEnabled(); await w.close(); return open; }; assert.equal(await crown(), false);
+  for (let i = 0; i < 5; i++) await sw.evaluate(() => award('save')); assert.equal(await crown(), true); await p.getByLabel('Buddy', { exact: true }).selectOption('mochi'); await t.until((l) => l.name === 'Mochi'); await p.close();
 });
 await check('achievements and photo booth', async () => {
   await sw.evaluate(async () => { await chrome.storage.local.remove('progress'); await award('screenshot'); await award('focus'); }); const p = await own('achievements'); await p.getByText('Level 2').waitFor(); assert.equal(await p.locator('li[data-done=true]').count(), 2); await shot(p, 'achievements'); await p.getByRole('button', { name: 'Wear', exact: true }).first().click(); await wait(200); assert.equal((await stored()).settings.look.hat, 'beret');
@@ -231,7 +231,7 @@ await check('Chrome\'s own pages: commands explain, nothing breaks', async () =>
 await check('no errors, one copy of everything, quiet when idle, nothing sent anywhere', async () => {
   const seen = [], page = await ctx.newPage(); page.on('pageerror', (e) => seen.push(e.message)); page.on('console', (m) => m.type() === 'error' && seen.push(`${m.text()} ${m.location().url}`)); const asked = []; ctx.on('request', (r) => { if (!r.url().startsWith(URL_) && /^https?:/.test(r.url())) asked.push(r.url()); });
   await page.close(); const [p, t] = await fresh('/article?clean'); p.on('pageerror', (e) => seen.push(e.message)); p.on('console', (m) => m.type() === 'error' && seen.push(`${m.text()} ${m.location().url}`));
-  for (const id of ['menu', 'tools-menu', 'pet-menu', 'page-outline', 'page-info', 'inspect-element', 'inspect-element', 'reading-mode', 'reading-mode', 'save-page', 'screenshot', 'open-notes', 'open-notes', 'open-backpack', 'settings', 'calculator', 'text-tools', 'qr-code', 'tabs', 'timer', 'photo', 'achievements', 'command-center', 'scroll-bottom', 'scroll-top', 'show-time', 'pat', 'come-down']) { await t(`Thunder.buddy.run(${JSON.stringify(id)})`); await wait(60); }
+  for (const id of ['menu', 'tools-menu', 'pet-menu', 'page-outline', 'page-info', 'inspect-element', 'inspect-element', 'reading-mode', 'reading-mode', 'save-page', 'screenshot', 'open-notes', 'open-notes', 'open-backpack', 'settings', 'calculator', 'text-tools', 'qr-code', 'tabs', 'timer', 'wardrobe', 'photo', 'achievements', 'command-center', 'scroll-bottom', 'scroll-top', 'show-time', 'pat', 'come-down']) { await t(`Thunder.buddy.run(${JSON.stringify(id)})`); await wait(60); }
   await wait(600); assert.deepEqual(seen, []); assert.deepEqual(asked, []); assert.equal(await p.evaluate(() => [...document.documentElement.children].filter((e) => !['HEAD', 'BODY'].includes(e.tagName)).length), 1); assert.ok(await t('Thunder.buddy.root.querySelectorAll("iframe").length') <= 2);
 });
 await check('touch: tap opens the menu, holding opens tools, dragging moves him', async () => {
@@ -244,6 +244,33 @@ await check('touch: tap opens the menu, holding opens tools, dragging moves him'
 await check('each keyboard shortcut does its job', async () => {
   const [page, t] = await fresh(); const press_ = (c) => sw.evaluate((c) => chrome.commands.onCommand.dispatch(c), c);
   await press_('toggle-pet'); await t.until((l) => !l.shown); await press_('toggle-pet'); await t.until((l) => l.shown); await press_('command-center'); await t.until((l) => l.panel); await press_('toggle-notepad'); await t.until((l) => l.notepad); const n = (await items('shot')).length; await press_('screenshot'); for (let i = 0; i < 40 && (await items('shot')).length === n; i++) await wait(100); assert.equal((await items('shot')).length, n + 1); assert.ok(page);
+});
+await check('wardrobe: try things on, colour them, be surprised, take it all off', async () => {
+  const [page, t] = await fresh(); await set({ quiet: true }); await t('Thunder.buddy.run("wardrobe")'); const p = await panel(page); await p.locator('[data-wear=wizard]').waitFor(); await wait(200); await shot(page, 'wardrobe'); const look = async () => (await stored()).settings.look;
+  const picture = () => t('Thunder.buddy.root.querySelector(".buddy canvas").toDataURL()'), count = async (r, g, b) => t(`(()=>{const c=Thunder.buddy.root.querySelector(".buddy canvas"),d=c.getContext("2d").getImageData(0,0,c.width,c.height).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]===${r}&&d[i+1]===${g}&&d[i+2]===${b})n++;return n})()`);
+  await p.locator('[data-wear=wizard]').click(); await wait(250); assert.equal((await look()).hat, 'wizard'); assert.ok(await p.locator('[data-wear=wizard]').evaluate((e) => e === document.activeElement), 'keyboard stays put');
+  await p.locator('[data-tab=clothes]').click(); await p.locator('[data-wear=raincoat]').click(); await wait(300); const yellow = await count(255, 216, 74); await p.locator('[data-tint=teal]').click(); await wait(300); assert.equal((await look()).tints.clothes, 'teal'); assert.ok(await count(63, 181, 170) > 15); assert.ok(await count(255, 216, 74) < yellow); assert.equal((await look()).hat, 'wizard');
+  await p.locator('[data-tab=back]').click(); await p.locator('[data-wear=cape]').click(); await p.locator('[data-tab=face]').click(); await p.locator('[data-wear=round]').click(); await wait(200); assert.ok((await p.locator('.mirror').getAttribute('aria-label')).includes('wizard hat, raincoat, round glasses, cape')); await shot(page, 'dressed');
+  await p.getByText('Surprise me').click(); await wait(200); const a = await look(); await p.getByText('Surprise me').click(); await wait(200); assert.notDeepEqual(await look(), a); await p.getByText('Take it all off').click(); await wait(200); const l = await look(); assert.deepEqual([l.hat, l.clothes, l.neck, l.face, l.back, l.tints], ['none', 'none', 'own', 'none', 'none', {}]); assert.equal(l.scale, 1);
+});
+await check('every item can be seen on every character, and never breaks a pose', async () => {
+  const p = await own('wardrobe');
+  const bad = await p.evaluate(async () => {
+    const T = Thunder, bad = [], c = document.createElement('canvas');
+    for (const id of await (await fetch('../characters/index.json')).json()) {
+      const pack = await T.loadPack((f) => `../characters/${id}/${f}`), s = T.createSprite(c, pack), g = c.getContext('2d', { willReadFrequently: true });
+      const pixels = (animation, look, frame = 0) => { s.draw({ animation, time: 0, frame, still: true, facing: 1, text: '', look }); return g.getImageData(0, 0, c.width, c.height).data; };
+      const base = pixels('sit', {}), plain = pixels('idle', {});
+      for (const [slot, [, items]] of Object.entries(T.SLOTS)) for (const item of Object.keys(items)) {
+        if (item === T.EMPTY[slot] || (id === 'thunder' && item === 'bare')) continue;
+        for (const [pose, from] of [['sit', base], ['idle', plain]]) { const now = pixels(pose, { [slot]: item }); let n = 0; for (let i = 0; i < now.length; i += 4) if (now[i] !== from[i] || now[i + 1] !== from[i + 1] || now[i + 2] !== from[i + 2] || now[i + 3] !== from[i + 3]) n++; if (n < 8) bad.push(`${id} ${pose} ${item} ${n}`); }
+      }
+      const full = { hat: 'crown', clothes: 'dots', neck: 'scarf', face: 'round', back: 'angel' };
+      for (const [name, a] of Object.entries(pack.animations)) a.frames.forEach((_, i) => { try { pixels(name, full, i); } catch (e) { bad.push(`${id} ${name} ${i} ${e.message}`); } });
+      try { pixels('idle', { hat: 'gone', clothes: 'toString', neck: 3, tints: { clothes: 'plaid' } }); } catch (e) { bad.push(`${id} unknown ${e.message}`); }
+    }
+    return bad;
+  }); assert.deepEqual(bad, []); await p.close();
 });
 // --- Cheers and questions ---
 const planNow = (kind) => sw.evaluate(async (kind) => { const now = Date.now(); await chrome.storage.local.set({ chatPlan: { until: now + 1500000, list: [{ kind, at: now - 5 }, { kind: 'cheer', at: now + 600000 }] } }); await checkChat(); }, kind);

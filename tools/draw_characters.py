@@ -11,24 +11,35 @@ C = rgb(dict(
     paper='fff0a3', paper2='e8c860', screen='8ce6ff', metal='8b90b3', metal2='5b5f84', pencil='f08a3c', book='c9485b', cloth='a9d4ff', cloth2='6f9fe0', cloth3='5580c4'))
 WHO = 'thunder'          # the character being drawn
 NIGHT = False            # pyjamas on?
+BARE = False             # without the collar or scarf the character comes with
 
 
 class Frame:
     hat = None           # where a hat sits: middle of the head, and the brow line
-    def __init__(self): self.px = {}
+    neck = eyes = body = None   # where neckwear, glasses, and clothes with things on the back go
+    kind = 0             # 0 seen from the front, 1 from the side, 2 lying down
+    layer = 0            # what is being drawn: 1 body, 2 collar, 3 head, 4 in front of both. Clothes use this to tuck in behind paws and notepads.
+    def __init__(self): self.px, self.tag = {}, {}
 
     def part(self, pts, fill, shade=None, outline=True, off=(1, 2)):
         pts = {p for p in pts if 0 <= p[0] < S and 0 <= p[1] < S}
         if outline:
             for x, y in pts:
                 for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                    if q not in pts: self.px[q] = C['line']
+                    if q not in pts: self.px[q] = C['line']; self.tag[q] = self.layer if self.layer > 1 else 0
         for x, y in pts:
             low = shade and (x + off[0], y + off[1]) not in pts
-            self.px[(x, y)] = C[shade if low else fill]
+            self.px[(x, y)] = C[shade if low else fill]; self.tag[(x, y)] = self.layer
 
     def dots(self, pts, colour):
-        for p in pts: self.px[p] = C[colour]
+        for p in pts: self.px[p] = C[colour]; self.tag[p] = self.layer
+
+    def fit(self, bare):
+        """Red: the layer at each spot. Green: the same without the collar, for when something else is worn there."""
+        im = Image.new('RGBA', (S, S))
+        for x, y in self.tag.keys() | bare.tag.keys():
+            if 0 <= x < S and 0 <= y < S: im.putpixel((x, y), (self.tag.get((x, y), 0) * 50, bare.tag.get((x, y), 0) * 50, 0, 255))
+        return im
 
     def image(self):
         im = Image.new('RGBA', (S, S))
@@ -84,6 +95,12 @@ def leg(f, x, top, bottom, w=5, dark=False):
 
 
 def mane(f, cx, cy, w=11):
+    f.neck = (round(cx), round(cy))
+    if BARE and WHO != 'thunder': return                                                 # his is fur
+    f.layer = 2; collar(f, cx, cy, w); f.layer = 0
+
+
+def collar(f, cx, cy, w):
     if WHO == 'mochi':                                                                   # collar and bell
         f.part(oval(cx, cy - 1, w - 1, 2.4), 'collar', 'collar2', off=(0, 1)); f.part(oval(cx, cy + 2, 1.8, 1.8), 'bolt', 'bolt2', off=(0, 1)); return
     if WHO == 'pip':                                                                     # leaf scarf
@@ -107,8 +124,10 @@ def mane(f, cx, cy, w=11):
 
 
 def torso(f, pts, belly=()):
-    f.part(pts, 'body', 'dark')
-    if not NIGHT: return f.dots(belly, 'belly')
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    f.body = (round((min(xs) + max(xs)) / 2), round((min(ys) + max(ys)) / 2)); f.layer = 1
+    f.part(pts, 'body', 'dark'); f.dots(belly if not NIGHT else (), 'belly'); f.layer = 0
+    if not NIGHT: return
     for x, y in pts:
         f.px[(x, y)] = C['cloth3' if (x + 1, y + 2) not in pts else 'cloth2' if x % 4 == 0 else 'cloth']
 
@@ -124,7 +143,7 @@ def nightcap(f, cx, top):
 
 
 def head(f, cx, cy, eyes='open', mouth='smile', ears=0, turn=0, look=(0, 0)):
-    bare_head(f, cx, cy, eyes, mouth, ears, turn, look)
+    f.layer = 3; bare_head(f, cx, cy, eyes, mouth, ears, turn, look); f.layer = 4
     dx, up = {'mochi': (-1, 8), 'pip': (1, 11), 'clover': (0, 6)}.get(WHO, (0, 8))
     f.hat = (round(cx + dx), round(cy - up))
     if NIGHT: nightcap(f, f.hat[0], f.hat[1] - 2)
@@ -152,6 +171,7 @@ def bare_head(f, cx, cy, eyes='open', mouth='smile', ears=0, turn=0, look=(0, 0)
 
 
 def eye_pair(f, x, y, eyes, look):
+    f.eyes = (round(x), round(y))
     for side, ex in ((-1, x - 7), (1, x + 4)):
         ex, ey = ex + look[0], y - 3 + look[1]
         if eyes == 'open':
@@ -284,7 +304,7 @@ UPRIGHT = {'pip', 'clover', 'pebble', 'sunny'}                                  
 def side(legs=(0, 0, 0, 0), bob=0, dx=0, dy=0, lift=0, squash=0, **face):
     """Walking view, facing right. legs: how far each foot is swung forward."""
     if WHO in UPRIGHT: return front(((-6, 4), (6, 4)) if WHO != 'pebble' else ((-10, -2), (10, -2)), bob=max(-1, min(3, bob + squash + dy // 3)), turn=2, **face)
-    f = Frame(); b = bob + squash
+    f = Frame(); f.kind = 1; b = bob + squash
     tail(f, 1, 19 + b, lift)
     for i, x in ((1, 14), (3, 28)): leg(f, x + legs[i], 37 + b, 46 - (1 if legs[i] > 1 else 0), dark=True)
     torso(f, oval(20, 35 + b, 12, 7.4))
@@ -328,7 +348,7 @@ def arm(f, px, py, bob):
 
 
 def asleep(breath):
-    f = Frame()
+    f = Frame(); f.kind = 0 if WHO in ('pip', 'pebble', 'sunny') else 2                  # these three sleep facing us
     if WHO == 'mochi':                                                                   # a loaf, tail wrapped round
         torso(f, oval(21, 37 - breath * 0.5, 16, 9 + breath * 0.5))
         if not NIGHT: f.dots(oval(15, 32, 6, 3.4) & oval(21, 37, 15, 8), 'patch')
@@ -365,11 +385,12 @@ def asleep(breath):
         return f
     torso(f, oval(22, 38 - breath * 0.5, 17, 8 + breath * 0.5))
     for x, y, w in ((17, 34, 4), (21, 31, 4), (20, 39, 4.4)): f.part(oval(x, y, w, w), 'mane', 'mane2', off=(0, 2))
+    f.layer, f.eyes = 3, (31, 39)
     f.part(oval(32, 37, 11, 8), 'body', 'dark')
     f.part(oval(23, 34, 3.2, 6, 24), 'ear'); f.part(oval(41, 36, 3, 6, -14), 'ear')
     f.dots(rows(26, 38, '#..#', '.##.') | rows(34, 38, '#..#', '.##.'), 'eye')
     f.dots(rows(31, 40, '##'), 'nose'); f.dots(box(24, 41, 3, 2) | box(37, 41, 3, 2), 'blush')
-    f.hat = (31, 31)
+    f.hat = (31, 31); f.layer = 4
     if NIGHT: nightcap(f, 31, 29)
     f.part(oval(14, 44, 7, 2), 'body', 'dark', off=(0, 1))
     f.part(rows(3, 35, *BOLT), 'bolt', 'bolt2', off=(0, 1))
@@ -436,7 +457,8 @@ def carrot(left):
 
 def lifted(f, by):
     """The same pose, off the ground."""
-    f.px = {(x, y - by): c for (x, y), c in f.px.items()}; f.hat = (f.hat[0], f.hat[1] - by)
+    f.px = {(x, y - by): c for (x, y), c in f.px.items()}; f.tag = {(x, y - by): n for (x, y), n in f.tag.items()}
+    f.hat, f.neck, f.eyes, f.body = ((p[0], p[1] - by) for p in (f.hat, f.neck, f.eyes, f.body))
     return f
 
 
@@ -529,23 +551,28 @@ for WHO, (about, colours) in CAST.items():
     C.clear(); C.update(BASE); C.update(rgb(colours))
     pack = {**about, 'frame': S, 'columns': COLS, 'animations': {}}
     where = os.path.join(OUT, 'characters', WHO); os.makedirs(where, exist_ok=True)
-    for NIGHT, file in ((False, 'sheet'), (True, 'night')):     # same frames in the same places, dressed differently
-        frames, hats = [], []
+    for NIGHT, BARE, file in ((True, False, 'night'), (False, True, 'bare'), (False, False, 'sheet')):     # same frames in the same places, dressed differently
+        frames, hats, drawn = [], [], []
         for name, (ms, items, *once) in {**poses(), **own_poses()}.items():
             pack['animations'][name] = {'ms': ms, 'frames': list(range(len(frames), len(frames) + len(items))), **({'once': True} if once else {})}
-            frames += [i.image() for i in items]; hats += [i.hat for i in items]
+            frames += [i.image() for i in items]; drawn += items; hats += [i.hat for i in items]
+        if BARE: undressed = drawn
         sheet = Image.new('RGBA', (S * COLS, S * math.ceil(len(frames) / COLS)))
         for i, im in enumerate(frames): sheet.paste(im, (i % COLS * S, i // COLS * S))
         sheet.save(os.path.join(where, f'{file}.png'), optimize=True)
         if len(sys.argv) > 1:                        # enlarged previews for checking by eye
             view = Image.new('RGBA', sheet.size, (232, 238, 245, 255)); view.alpha_composite(sheet)
             view.resize((sheet.width * 3, sheet.height * 3), Image.NEAREST).save(os.path.join(sys.argv[1], f'{WHO}-{file}.png'))
+    fit = Image.new('RGBA', sheet.size)
+    for i, d in enumerate(drawn): fit.paste(d.fit(undressed[i]), (i % COLS * S, i // COLS * S))
+    fit.save(os.path.join(where, 'fit.png'), optimize=True)
     pack['hats'] = hats
+    pack['fit'] = [[d.kind, d.body, d.neck, d.eyes] for d in drawn]
     json.dump(pack, open(os.path.join(where, 'pack.json'), 'w'), separators=(',', ':'))
     print(WHO, len(frames), 'frames')
 json.dump(list(CAST), open(os.path.join(OUT, 'characters', 'index.json'), 'w'))
 
-WHO, NIGHT = 'thunder', False; C.clear(); C.update(BASE)
+WHO, NIGHT, BARE = 'thunder', False, False; C.clear(); C.update(BASE)
 os.makedirs(os.path.join(OUT, 'icons'), exist_ok=True)
 face = Frame(); head(face, 24, 22, ears=0); icon = face.image().crop((8, 6, 40, 38))
 for n in (16, 32, 48, 128): icon.resize((n, n), Image.NEAREST if n % 32 == 0 else Image.LANCZOS).save(os.path.join(OUT, 'icons', f'{n}.png'))

@@ -15,14 +15,12 @@
     const percent = (v) => `${Math.round(v * 100)}%`;
     const does = { none: 'Nothing', ...Object.fromEntries(T.ACTIONS.filter((a) => !['show-pet', 'command-center'].includes(a.id) || a.id === 'command-center').map((a) => [a.id, a.label])) };
     const about = el('p', { className: 'soft' }, T.PERSONALITIES[s().personality].about);
-    const { progress } = await P.local.get('progress'), waiting = Object.keys(T.HATS).length - Object.keys(P.wardrobe(progress)).length;
     const names = Object.fromEntries(await Promise.all((await (await fetch('../characters/index.json')).json()).map(async (id) => [id, (await (await fetch(`../characters/${id}/pack.json`)).json()).name])));
 
     box.append(
       el('h2', {}, 'Look'),
       pick('Buddy', s().characterId, names, (characterId) => P.save({ characterId })),
-      pick('Wears', s().look.hat, P.wardrobe(progress), look('hat')),
-      el('p', { className: 'soft' }, waiting ? `${waiting} more things to wear in Achievements.` : 'You have earned everything there is to wear.'),
+      el('div', { className: 'set' }, 'Hats, clothes and accessories', P.button('Open wardrobe', () => P.go('wardrobe'))),
       slide('Size', s().look.scale, 0.5, 1.5, 0.25, percent, look('scale')),
       slide('Visibility', s().look.opacity, 0.3, 1, 0.1, percent, look('opacity')),
       el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: s().look.nightClothes, on: { change: P.try((e) => look('nightClothes')(e.target.checked)) } }), 'Wear pyjamas at night'),

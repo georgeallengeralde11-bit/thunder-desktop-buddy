@@ -21,8 +21,8 @@
 
   T.loadPack = async (url) => {
     const sheet = (file) => fetch(url(file)).then((r) => r.blob()).then(createImageBitmap);
-    const [pack, day, night] = await Promise.all([fetch(url('pack.json')).then((r) => r.json()), sheet('sheet.png'), sheet('night.png')]);
-    return { ...pack, day, night };
+    const [pack, day, night, bare, fit] = await Promise.all([fetch(url('pack.json')).then((r) => r.json()), sheet('sheet.png'), sheet('night.png'), sheet('bare.png'), sheet('fit.png')]);
+    return { ...pack, day, night, bare, layers: fit };
   };
 
   T.drawPlane = (canvas) => {
@@ -141,8 +141,17 @@
       },
     };
 
+    // Which part of the character is at each spot. Read once, and only when something is worn.
+    let layers = null;
+    const layerAt = (f, bare) => {
+      if (!layers) { const c = new OffscreenCanvas(pack.layers.width, pack.layers.height), k = c.getContext('2d', { willReadFrequently: true }); k.drawImage(pack.layers, 0, 0); layers = k.getImageData(0, 0, c.width, c.height); }
+      const x0 = (f % pack.columns) * 48, y0 = Math.floor(f / pack.columns) * 48;
+      return (x, y) => (x < 0 || y < 0 || x > 47 || y > 47 ? 0 : Math.round(layers.data[((y0 + y) * layers.width + x0 + x) * 4 + (bare ? 1 : 0)] / 50));
+    };
+    const inFrame = (x, y, w, h, colour) => dot(LEFT + Math.round(x), TOP + Math.round(y), w, h, colour);
+
     // still: hold one frame, for people who ask for reduced motion.
-    return { width: W, height: H + BELOW, feet: H, draw({ animation, time, facing, frame, text, still, night, cloud: resting, hat = 'none' }) {
+    return { width: W, height: H + BELOW, feet: H, draw({ animation, time, facing, frame, text, still, night, cloud: resting, look = {} }) {
       const { frames, ms, once } = pack.animations[animation];
       const f = frames[frame ?? (still ? 0 : once ? Math.min(Math.floor(time / ms), frames.length - 1) : Math.floor(time / ms) % frames.length)];
       g.clearRect(0, 0, W, H + BELOW);
@@ -154,9 +163,12 @@
       if (animation === 'banner') effects.banner(t, text);
       g.save();
       if (facing < 0) { g.translate(W, 0); g.scale(-1, 1); }
-      const wearing = hat !== 'none' && pack.hats?.[f];       // a hat replaces the night cap
-      g.drawImage(night && !wearing ? pack.night : pack.day, (f % pack.columns) * 48, Math.floor(f / pack.columns) * 48, 48, 48, LEFT, TOP, 48, 48);
-      if (wearing) T.drawHat(dot, hat, [LEFT + wearing[0], TOP + wearing[1]], LINE);
+      const on = T.wearing(look), fit = pack.fit[f];
+      const dressed = on.hat !== 'none' || on.clothes !== 'none' || on.neck !== 'own' || on.back !== 'none';      // your own choice replaces the pyjamas; glasses go with them
+      if (on.back !== 'none') T.wearBehind(inFrame, look, fit, t);
+      g.drawImage(on.neck !== 'own' ? pack.bare : night && !dressed ? pack.night : pack.day, (f % pack.columns) * 48, Math.floor(f / pack.columns) * 48, 48, 48, LEFT, TOP, 48, 48);
+      if (dressed || on.face !== 'none') T.wearOver(inFrame, look, fit, layerAt(f, on.neck !== 'own'), t);
+      if (on.hat !== 'none') T.drawHat(dot, on.hat, [LEFT + pack.hats[f][0], TOP + pack.hats[f][1]], LINE);
       if (animation === 'signature') props[pack.signature]?.(t);
       g.restore();
       const effect = animation === 'signature' || animation === 'startled' ? pack[animation] : animation;
