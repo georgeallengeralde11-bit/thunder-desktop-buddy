@@ -14,7 +14,9 @@
     let rows = [];
     function here() {
       if (!rows.length) return;
-      const at = Math.max(0, rows.findLastIndex(([h]) => h.getBoundingClientRect().top < view().height * 0.3));
+      // The lowest heading above the reading line. Sidebars come later in the page but sit higher up.
+      let at = 0, best = -Infinity;
+      rows.forEach(([h], i) => { const { top } = h.getBoundingClientRect(); if (top < view().height * 0.3 && top > best) { best = top; at = i; } });
       rows.forEach(([, r], i) => { if (r.classList.toggle('here', i === at)) r.setAttribute('aria-current', 'true'); else r.removeAttribute('aria-current'); });
     }
     function flash(target) {

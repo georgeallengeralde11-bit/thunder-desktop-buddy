@@ -14,6 +14,9 @@
     "downloads",
     "favicon"
   ],
+  "optional_permissions": [
+    "sessions"
+  ],
   "host_permissions": [
     "<all_urls>"
   ],
@@ -67,6 +70,7 @@
         "src/brain.js",
         "src/body.js",
         "src/ledges.js",
+        "src/hats.js",
         "src/sprites.js",
         "src/actions.js",
         "src/gestures.js",

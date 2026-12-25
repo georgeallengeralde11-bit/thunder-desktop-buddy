@@ -111,7 +111,7 @@
     };
 
     // still: hold one frame, for people who ask for reduced motion.
-    return { width: W, height: H + BELOW, feet: H, draw({ animation, time, facing, frame, text, still, night, cloud: resting }) {
+    return { width: W, height: H + BELOW, feet: H, draw({ animation, time, facing, frame, text, still, night, cloud: resting, hat = 'none' }) {
       const { frames, ms, once } = pack.animations[animation];
       const f = frames[frame ?? (still ? 0 : once ? Math.min(Math.floor(time / ms), frames.length - 1) : Math.floor(time / ms) % frames.length)];
       g.clearRect(0, 0, W, H + BELOW);
@@ -123,7 +123,9 @@
       if (animation === 'banner') effects.banner(t, text);
       g.save();
       if (facing < 0) { g.translate(W, 0); g.scale(-1, 1); }
-      g.drawImage(night ? pack.night : pack.day, (f % pack.columns) * 48, Math.floor(f / pack.columns) * 48, 48, 48, LEFT, TOP, 48, 48);
+      const wearing = hat !== 'none' && pack.hats?.[f];       // a hat replaces the night cap
+      g.drawImage(night && !wearing ? pack.night : pack.day, (f % pack.columns) * 48, Math.floor(f / pack.columns) * 48, 48, 48, LEFT, TOP, 48, 48);
+      if (wearing) T.drawHat(dot, hat, [LEFT + wearing[0], TOP + wearing[1]], LINE);
       if (animation === 'signature') props[pack.signature]?.(t);
       g.restore();
       const effect = animation === 'signature' || animation === 'startled' ? pack[animation] : animation;

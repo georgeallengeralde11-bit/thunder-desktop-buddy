@@ -14,12 +14,16 @@ const PAGE = `<!doctype html><title>Demo</title><style>body{font:16px system-ui;
 .card{background:#fff;border:1px solid #ccc;border-radius:8px;padding:20px;margin:90px 0 0;width:300px}.b{margin-left:380px}</style>
 <main><h1>Field notes</h1><div class="card" id="one">First card</div><div class="card b" id="two">Second card<br><button>Open the second card</button></div><textarea id="field" style="width:100%;height:80px;margin-top:40px"></textarea></main>
 <script>window.stolen=[];for(const t of ['keydown','keypress','input','beforeinput'])addEventListener(t,e=>stolen.push(t+(e.key||e.data)),true);</script>`;
+const SAY = 'The river moved slowly past the old mill, and nobody on the bank seemed to be in any hurry to leave before the light went. ';
+const ARTICLE = `<!doctype html><html lang="en"><title>The old mill</title><style>body{font:14px Georgia,serif;margin:0;color:#333}nav,footer{background:#246;color:#fff;padding:20px}.wrap{display:flex;max-width:1100px;margin:auto}aside{width:280px;background:#eef;padding:20px}article{flex:1;padding:20px}p{line-height:1.3;font-size:14px}</style>
+<nav>Site menu <a id="out" href="http://127.0.0.1:9/x">Elsewhere</a></nav><div class="wrap"><article><h1>The old mill</h1><p id="p1">${SAY.repeat(3)}</p>${['Morning', 'Noon', 'Evening', 'Night'].map((h) => `<h2>${h}</h2>${`<p>${SAY.repeat(4)}</p>`.repeat(5)}<h3>${h} details</h3><p>${SAY.repeat(5)}</p>`).join('')}</article><aside id="ads"><h4>Offers</h4>Buy things <button id="buy" style="border-radius:6px">Buy</button></aside></div><footer>Small print</footer><script>window.clicks=0;addEventListener('click',()=>clicks++)</script>`;
 const server = http.createServer((q, s) => {
   s.setHeader('content-type', 'text/html');
   if (q.url === '/missing') s.statusCode = 404;
   if (q.url === '/strict') { s.setHeader('content-security-policy', "default-src 'none'; frame-src 'none'; style-src 'none'; img-src 'none'"); }
   if (q.url === '/isolated') { s.setHeader('cross-origin-embedder-policy', 'require-corp'); s.setHeader('cross-origin-opener-policy', 'same-origin'); }
-  s.end(PAGE);
+  if (q.url === '/article?strict') s.setHeader('content-security-policy', "style-src 'none'");
+  s.end(q.url.startsWith('/article') ? ARTICLE : PAGE);
 }).listen(0);
 await new Promise((r) => server.once('listening', r));
 const URL_ = `http://localhost:${server.address().port}`;
@@ -81,7 +85,8 @@ let total = 1;
 export const plan = (n) => { total = n; };
 const only = process.env.ONLY;
 async function check(name, fn) {
-  if (Math.floor((index++ * parts) / total) !== part - 1 || (only && !name.includes(only))) return;
+  const at = index++;
+  if (Math.floor((at * parts) / total) !== part - 1 || (only && !name.includes(only))) return;
   await set(); await sw.evaluate(() => changeState((s) => { s.pin = null; }));
   try { await fn(); console.log('ok     ', name); }
   catch (e) { failed++; console.log('FAILED ', name, '\n   ', e.message.split('\n').slice(0, 4).join('\n    ')); }
@@ -89,6 +94,7 @@ async function check(name, fn) {
 }
 
 export async function finish() {
+  if (index !== total) { console.log(`FAILED  plan says ${total} checks, found ${index}`); failed++; }
   await ctx.close(); server.close(); fs.rmSync(profile, { recursive: true, force: true });
   console.log(failed ? `${failed} failed` : 'all passed'); process.exit(failed ? 1 : 0);
 }

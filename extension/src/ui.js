@@ -30,8 +30,8 @@
     .sheet header{display:flex;align-items:center;gap:8px;padding:9px 10px 7px 13px;font-weight:700;font-size:15px}
     .sheet header span{flex:1} .sheet header button{padding:4px;line-height:0} .sheet header button:hover{background:var(--hot)}
     .sheet .in{overflow:auto;padding:0 13px 12px;overscroll-behavior:contain}
-    .sheet a,.row{display:block;width:100%;padding:5px 6px;text-align:left;overflow-wrap:anywhere;cursor:pointer;border-left:4px solid transparent;color:inherit;text-decoration:none}
-    .row:hover{background:var(--card)} .row.here{border-left-color:var(--ring);background:var(--card);font-weight:700}
+    .ui .row{box-sizing:border-box;display:block;width:100%;padding:5px 6px;text-align:left;overflow-wrap:anywhere;cursor:pointer;border-left:4px solid transparent;color:inherit;text-decoration:none}
+    .ui .row:hover{background:var(--card)} .ui .row.here{border-left-color:var(--ring);background:var(--card);font-weight:700}
     .bar{display:flex;padding:4px;animation:pop .12s ease-out;transform-origin:50% 100%;max-width:calc(100vw - 16px);flex-wrap:wrap} .bar button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 8px 4px;font-size:11px;line-height:14px} .bar button:hover{background:var(--hot)}
     .chip{pointer-events:none;display:flex;gap:6px;align-items:center;padding:3px 8px;font-size:12px;max-width:320px;overflow-wrap:anywhere}
     .progress{position:absolute;left:0;top:0;width:100%;height:4px;pointer-events:none;transition:opacity .4s;background:rgba(34,31,61,.18)} .progress i{display:block;height:100%;background:#4b57d6;transform-origin:0 50%}

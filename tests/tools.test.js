@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert/strict');
-for (const f of ['defaults', 'actions', 'calc', 'text', 'qr', 'pomodoro', 'progress', 'backpack-store', 'moods']) require(`../extension/src/${f}.js`);
+for (const f of ['defaults', 'actions', 'calc', 'text', 'qr', 'pomodoro', 'progress', 'backpack-store', 'moods', 'duplicates']) require(`../extension/src/${f}.js`);
 const T = globalThis.Thunder, MIN = 60000;
 const area = () => { const d = {}; return { d, get: async (k) => structuredClone(k === null ? d : k in d ? { [k]: d[k] } : {}), set: async (o) => { Object.assign(d, structuredClone(o)); }, remove: async (k) => { for (const x of [].concat(k)) delete d[x]; } }; };
 
@@ -38,4 +38,10 @@ test('every menu entry and default gesture is a real action', () => {
 test('settings: saved values win, new ones appear, lists are not mixed', () => {
   const s = T.mergeSettings({ quiet: true, gestures: { click: 'none' }, disabledSites: ['a.b'] }); assert.equal(s.quiet, true); assert.equal(s.gestures.click, 'none'); assert.equal(s.gestures.double, 'screenshot'); assert.deepEqual(s.disabledSites, ['a.b']); assert.deepEqual(T.mergeSettings().disabledSites, []);
   T.mergeSettings().disabledSites.push('x'); assert.deepEqual(T.DEFAULTS.disabledSites, []);
+});
+test('duplicate tabs: keeps the pinned or active one', () => {
+  const t = (id, url, o = {}) => ({ id, url, pinned: false, active: false, ...o }), dup = globalThis.Thunder.duplicateTabs;
+  assert.deepEqual(dup([t(1, 'a'), t(2, 'a', { active: true }), t(3, 'b')]).map((x) => x.id), [1]);
+  assert.deepEqual(dup([t(1, 'a', { pinned: true }), t(2, 'a', { pinned: true }), t(3, 'a', { active: true })]).map((x) => x.id), [3]);
+  assert.deepEqual(dup([t(1, undefined), t(2, undefined)]), []);
 });

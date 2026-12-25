@@ -233,7 +233,7 @@
       if (Math.abs(dx) > 12) body.facing = Math.sign(dx);
       if (activity === 'idle') { animation = 'look'; index = dy < -40 ? 0 : dy > 30 ? 2 : 1; }
     }
-    sprite.draw({ animation, time: now - since, facing: body.facing, frame: index, night: night && settings.look.nightClothes, still: still(), cloud: support === 'cloud' && !pin?.edge && pin?.y !== 1,
+    sprite.draw({ animation, time: now - since, facing: body.facing, frame: index, night: night && settings.look.nightClothes, still: still(), hat: settings.look.hat, cloud: support === 'cloud' && !pin?.edge && pin?.y !== 1,
       text: activity === 'read' ? `${Math.max(1, Math.ceil(T.pomodoro.left(focus, Date.now()) / 60000))}M` : text });
     // Whole pixels keep the art crisp.
     const y = Math.round(body.y - lift);
@@ -441,6 +441,12 @@
     'come-down': () => { if (support === 'cloud') leave(); else ui.say('Already on the loose!'); }, 'show-time': () => showTime(), pat: () => { send('pet'); patted(); },
   };
   for (const [id, view_] of Object.entries({ 'open-backpack': 'backpack', settings: 'settings', 'command-center': 'commands', calculator: 'calculator', 'text-tools': 'text', 'qr-code': 'qr', tabs: 'tabs', timer: 'timer', photo: 'photo', achievements: 'achievements' })) ACT[id] = () => { if (!openPanel(view_)) throw new Error('Your buddy is hidden here.'); };
+  async function run(id) {
+    try { if (!ACT[id]) throw new Error('That is not something I can do yet.'); await ACT[id](); wake(); return true; } catch (e) { ui.say(e.message, { bad: true }); feel('error'); return false; }
+  }
+  function patted() { sound.play('happy'); ask({ type: 'award', kind: 'pet' }); if (moods.touch(clock())) feel('playful'); }
+
+  const ui = T.createUI({ root, host, view, listen, run, anchor: () => ({ x: body.x, y: body.y, half: 40 * size(), tall: 90 * size() }), onMenu: (on) => { send('attend', { on }); wake(); } });
   const assist = T.createAssist({ ui, host, view, listen, copyText, ask, keep, still, settings: () => settings, active: () => shown, onAct: () => { feel('success'); wake(); } });
   Object.assign(ACT, { 'page-outline': assist.outline, 'page-info': assist.info, 'inspect-element': assist.inspect, 'reading-mode': assist.reading });
   // Offer the way back to where reading stopped. It never scrolls by itself.
@@ -450,12 +456,6 @@
     if (far && scrollY < 200 && shown) ui.say('Pick up where you stopped reading?', { ms: 9000, buttons: [['Take me there', () => glide(far * document.documentElement.scrollHeight)], ['No', () => ask({ type: 'place', far: 0 })]] });
   }
   listen(window, 'pagehide', () => { if (shown && settings.rememberScroll) ask({ type: 'place', far: scrollY > 800 ? scrollY / document.documentElement.scrollHeight : 0 }); });
-  async function run(id) {
-    try { if (!ACT[id]) throw new Error('That is not something I can do yet.'); await ACT[id](); wake(); return true; } catch (e) { ui.say(e.message, { bad: true }); feel('error'); return false; }
-  }
-  function patted() { sound.play('happy'); ask({ type: 'award', kind: 'pet' }); if (moods.touch(clock())) feel('playful'); }
-
-  const ui = T.createUI({ root, host, view, listen, run, anchor: () => ({ x: body.x, y: body.y, half: 40 * size(), tall: 90 * size() }), onMenu: (on) => { send('attend', { on }); wake(); } });
   const gestures = T.createGestures({
     enabled: (name) => (settings?.gestures[name] ?? 'none') !== 'none', gap: () => T.CLICK_GAP[settings.sensitivity] ?? T.CLICK_GAP.normal,
     emit: (name) => { if (moods.touch(clock())) feel('playful'); run(settings.gestures[name]); },

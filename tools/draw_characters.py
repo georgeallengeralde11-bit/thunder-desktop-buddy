@@ -14,6 +14,7 @@ NIGHT = False            # pyjamas on?
 
 
 class Frame:
+    hat = None           # where a hat sits: middle of the head, and the brow line
     def __init__(self): self.px = {}
 
     def part(self, pts, fill, shade=None, outline=True, off=(1, 2)):
@@ -103,7 +104,8 @@ def nightcap(f, cx, top):
 
 def head(f, cx, cy, eyes='open', mouth='smile', ears=0, turn=0, look=(0, 0)):
     bare_head(f, cx, cy, eyes, mouth, ears, turn, look)
-    if NIGHT: nightcap(f, cx + {'thunder': 0, 'mochi': -1, 'pip': 1}[WHO], cy - {'thunder': 10, 'mochi': 10, 'pip': 13}[WHO])
+    f.hat = (round(cx + {'thunder': 0, 'mochi': -1, 'pip': 1}[WHO]), round(cy - {'thunder': 8, 'mochi': 8, 'pip': 11}[WHO]))
+    if NIGHT: nightcap(f, f.hat[0], f.hat[1] - 2)
 
 
 def bare_head(f, cx, cy, eyes='open', mouth='smile', ears=0, turn=0, look=(0, 0)):
@@ -237,6 +239,7 @@ def asleep(breath):
     f.part(oval(23, 34, 3.2, 6, 24), 'ear'); f.part(oval(41, 36, 3, 6, -14), 'ear')
     f.dots(rows(26, 38, '#..#', '.##.') | rows(34, 38, '#..#', '.##.'), 'eye')
     f.dots(rows(31, 40, '##'), 'nose'); f.dots(box(24, 41, 3, 2) | box(37, 41, 3, 2), 'blush')
+    f.hat = (31, 31)
     if NIGHT: nightcap(f, 31, 29)
     f.part(oval(14, 44, 7, 2), 'body', 'dark', off=(0, 1))
     f.part(rows(3, 35, *BOLT), 'bolt', 'bolt2', off=(0, 1))
@@ -347,17 +350,18 @@ for WHO, (about, colours) in CAST.items():
     pack = {**about, 'frame': S, 'columns': COLS, 'animations': {}}
     where = os.path.join(OUT, 'characters', WHO); os.makedirs(where, exist_ok=True)
     for NIGHT, file in ((False, 'sheet'), (True, 'night')):     # same frames in the same places, dressed differently
-        frames = []
+        frames, hats = [], []
         for name, (ms, items, *once) in {**poses(), **own_poses()}.items():
             pack['animations'][name] = {'ms': ms, 'frames': list(range(len(frames), len(frames) + len(items))), **({'once': True} if once else {})}
-            frames += [i.image() for i in items]
+            frames += [i.image() for i in items]; hats += [i.hat for i in items]
         sheet = Image.new('RGBA', (S * COLS, S * math.ceil(len(frames) / COLS)))
         for i, im in enumerate(frames): sheet.paste(im, (i % COLS * S, i // COLS * S))
         sheet.save(os.path.join(where, f'{file}.png'), optimize=True)
         if len(sys.argv) > 1:                        # enlarged previews for checking by eye
             view = Image.new('RGBA', sheet.size, (232, 238, 245, 255)); view.alpha_composite(sheet)
             view.resize((sheet.width * 3, sheet.height * 3), Image.NEAREST).save(os.path.join(sys.argv[1], f'{WHO}-{file}.png'))
-    json.dump(pack, open(os.path.join(where, 'pack.json'), 'w'), indent=1)
+    pack['hats'] = hats
+    json.dump(pack, open(os.path.join(where, 'pack.json'), 'w'), separators=(',', ':'))
     print(WHO, len(frames), 'frames')
 json.dump(list(CAST), open(os.path.join(OUT, 'characters', 'index.json'), 'w'))
 

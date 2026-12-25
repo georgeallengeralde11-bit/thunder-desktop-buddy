@@ -7,7 +7,7 @@
     shot: 'No pictures yet. Double-click your buddy to take a screenshot.', snippet: 'No text yet. Select some on a page and drop it on your buddy.', link: 'No links yet. Drag one from a page onto your buddy.',
   };
   const site = (url) => { try { return new URL(url).hostname.replace(/^www\./, '') || 'file'; } catch { return ''; } };
-  const face = (url) => el('img', { width: 20, height: 20, alt: '', src: `${chrome.runtime.getURL('_favicon/')}?pageUrl=${encodeURIComponent(url)}&size=32` });
+  const face = (url) => (!/^https?:/.test(url ?? '') ? icon('link', 18) : el('img', { width: 20, height: 20, alt: '', src: `${chrome.runtime.getURL('_favicon/')}?pageUrl=${encodeURIComponent(url)}&size=32` }));
   let tab = 'all', group = '';
 
   // Two presses to delete, so nothing goes by accident.
@@ -37,9 +37,15 @@
       li.querySelector('.grow').append(area, el('div', { className: 'line' }, P.button('Done', async () => { await keep(); draw(); }))); area.focus();
       li.querySelectorAll('.line')[0].hidden = true;
     };
+    // A reminder is a line in a note, so it uses the notepad's own reminders and card.
+    const reminder = (i) => el('select', { 'aria-label': 'Remind me', style: 'width:auto', on: { change: P.try(async (e) => {
+      const when = e.target.value; e.target.value = ''; if (!when) return;
+      const note = await P.notes.create(); await P.notes.save({ ...note, title: (i.title || site(i.url)).slice(0, 200), body: `@${when} Read ${(i.title || site(i.url)).replace(/\s+/g, ' ').slice(0, 80)}`, url: i.url, pageTitle: i.title });
+      P.say('I will remind you. The reminder is in your notes.');
+    }) } }, ...[['', 'Remind me'], ['in 20m', 'In 20 minutes'], ['in 2h', 'In 2 hours'], ['tomorrow 9am', 'Tomorrow, 9 am']].map(([v, t]) => el('option', { value: v }, t)));
     const ROWS = {
       shot: (i) => ({ lead: el('button', { className: 'thumb', 'aria-label': `Open ${i.title}`, style: `background:center top/cover url(${i.thumb})`, on: { click: () => P.go(`shot/${i.id}`) } }), title: i.title, buttons: () => [P.button([icon('pen', 14), ' View'], () => P.go(`shot/${i.id}`)), P.button(icon('down', 14), async () => { const r = await P.ask({ type: 'shot', id: i.id }); if (!r?.ok) throw new Error('That picture is no longer here.'); P.download(await (await fetch(r.data)).blob(), i.name); }, { title: 'Download', 'aria-label': 'Download' })] }),
-      page: (i, li) => ({ lead: face(i.url), title: i.title || i.url, sub: site(i.url), text: i.note, buttons: () => [P.button([icon('open', 14), ' Open'], () => openTab(i.url)), P.button(i.read ? 'Read ✓' : 'Mark read', async () => { await change(i, { read: !i.read }); draw(); }, { 'aria-pressed': !!i.read }), P.button(icon('note', 14), () => editor(li(), i.note, 'Note about this page', (note) => change(i, { note })), { title: 'Add a note', 'aria-label': 'Add a note' })] }),
+      page: (i, li) => ({ lead: face(i.url), title: i.title || i.url, sub: site(i.url), text: i.note, buttons: () => [P.button([icon('open', 14), ' Open'], () => openTab(i.url)), P.button(i.read ? 'Read ✓' : 'Mark read', async () => { await change(i, { read: !i.read }); draw(); }, { 'aria-pressed': !!i.read }), P.button(icon('star', 14), async () => { await change(i, { favourite: !i.favourite }); draw(); }, { title: 'Favourite', 'aria-label': 'Favourite', 'aria-pressed': !!i.favourite }), reminder(i), P.button(icon('note', 14), () => editor(li(), i.note, 'Note about this page', (note) => change(i, { note })), { title: 'Add a note', 'aria-label': 'Add a note' })] }),
       link: (i) => ({ lead: face(i.url), title: i.title || i.url, sub: i.url, buttons: () => [P.button([icon('open', 14), ' Open'], () => openTab(i.url)), P.button(icon('copy', 14), () => P.copy(i.url), { title: 'Copy', 'aria-label': 'Copy link' })] }),
       snippet: (i, li) => ({ lead: icon('text', 18), text: i.text, sub: i.title, buttons: () => [P.button([icon('copy', 14), ' Copy'], () => P.copy(i.text)), P.button([icon('pen', 14), ' Edit'], () => editor(li(), i.text, 'Text', (text) => change(i, { text }))), i.url && P.button(icon('open', 14), () => openTab(i.url), { title: 'Open the page it came from', 'aria-label': 'Open the page it came from' })].filter(Boolean) }),
       note: (i, li) => ({ lead: icon('note', 18), title: i.title || i.body.trim().split('\n')[0] || 'Untitled', sub: `${i.url ? `${site(i.url)}, ` : ''}created ${P.when(i.createdAt)}`, text: i.title ? i.body : i.body.trim().split('\n').slice(1).join('\n'), buttons: () => [P.button([icon('pen', 14), ' Edit'], () => editor(li(), i.body, 'Note', (body) => change(i, { body }))), i.url && P.button(icon('open', 14), () => openTab(i.url), { title: 'Open its page', 'aria-label': 'Open its page' })].filter(Boolean) }),

@@ -30,7 +30,7 @@
       if (!on) return;
       sheet.replaceSync(css()); clearAway();
       if (how.hide) for (let e = main; e && e !== document.body && e.parentElement; e = e.parentElement) for (const s of e.parentElement.children) if (s !== e && !s.matches(SKIP)) s.setAttribute(AWAY, '');
-      parts = [...main.querySelectorAll('p,li,blockquote,h1,h2,h3,h4,pre,figure')]; look();
+      parts = [...main.querySelectorAll('p,li,blockquote,pre,figure')]; look();
     }
     // Focus: darkens everything but the paragraph in the middle of the window. Drawn over the page, not in it.
     function look() {

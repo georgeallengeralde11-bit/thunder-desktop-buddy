@@ -4,7 +4,7 @@
   "version": "0.4.0",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "test:browser": "node tests/browser.mjs && node tests/companion.mjs",
+    "test:browser": "node tests/browser.mjs && node tests/companion.mjs && node tests/restart.mjs",
     "draw": "python3 tools/draw_characters.py"
   }
 }

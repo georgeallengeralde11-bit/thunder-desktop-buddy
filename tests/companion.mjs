@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { URL_, ctx, sw, extId, wait, fresh, notepad, shot, center, stored, check, openPad, set, plan, finish } from './harness.mjs';
-plan(18);
+plan(37);
 
 const panel = async (page) => {
   for (let i = 0; i < 60; i++) { const f = page.frames().find((x) => x.url().includes('panel.html')); if (f && await f.locator('body[data-ready]').count().catch(() => 0)) return f; await wait(100); }
@@ -147,5 +147,102 @@ await check('timer: start, pause, resume after a new page, skip to a break, fini
 await check('screenshots leave the panel and pet out, and wait for a preview when asked', async () => {
   await set({ shotPreview: true }); const before = (await downloads()).length; const [page, t] = await fresh(); await t('Thunder.buddy.run("command-center")'); const p = await panel(page); await page.keyboard.type('screenshot'); await page.keyboard.press('Enter'); await p.locator('canvas.shot').waitFor(); await wait(200);
   assert.equal((await downloads()).length, before); const dark = await p.locator('canvas.shot').evaluate((c) => { const d = c.getContext('2d').getImageData(c.width - 100, 14, 60, 60).data; return Math.min(...d.filter((_, i) => i % 4 === 0)); }); assert.ok(dark > 200, 'panel is in the picture');
+});
+// --- Phase 3: help with the page ---
+const look = (page) => page.evaluate(() => ({ html: document.documentElement.outerHTML.replace(/<thunder-[^>]*>.*?<\/thunder-[^>]*>/gs, ''), sheets: document.adoptedStyleSheets.length }));
+const clickText = async (page, t, label) => { const r = await t(`(()=>{const e=[...Thunder.buddy.root.querySelectorAll("button")].find((b)=>b.textContent.trim()===${JSON.stringify(label)}||b.getAttribute("aria-label")===${JSON.stringify(label)});if(!e)return null;e.scrollIntoView({block:"nearest"});const r=e.getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]})()`); assert.ok(r, `no button ${label}`); await page.mouse.click(...r); };
+await check('outline lists headings, jumps, and marks the current one', async () => {
+  const [page, t] = await fresh('/article'); await t('Thunder.buddy.run("page-outline")'); await t.until((l) => l.sheet === 'outline'); assert.equal(await t('Thunder.buddy.root.querySelectorAll(".row").length'), 10); await shot(page, 'outline');
+  await clickText(page, t, 'Evening'); await page.waitForFunction(() => { const r = [...document.querySelectorAll('h2')][2].getBoundingClientRect(); return r.top > -5 && r.top < 200; }); await wait(300); assert.equal(await t('Thunder.buddy.root.querySelector(".here").textContent'), 'Evening');
+  await page.keyboard.press('Escape'); await t.until((l) => !l.sheet); const [p2, t2] = await fresh('/article'); await p2.evaluate(() => document.querySelectorAll('h1,h2,h3,h4').forEach((h) => h.remove())); await t2('Thunder.buddy.run("page-outline")'); assert.match((await t2.look()).says, /no headings/);
+});
+await check('page info counts what is there', async () => {
+  const [page, t] = await fresh('/article'); await t('Thunder.buddy.run("page-info")'); await t.until((l) => l.sheet === 'info'); const dl = (await inShadow(t, 'dl')).text; assert.match(dl, /The old mill/); assert.match(dl, /localhost/); assert.match(dl, /Headings10/); assert.match(dl, /Links1, 1 to other/); assert.match(dl, /Imagesnone|Images0/); assert.match(dl, /about 2,\d\d\d/); await shot(page, 'info');
+});
+for (const url of ['/article', '/article?strict']) await check(`reading mode changes the page and puts it back exactly (${url})`, async () => {
+  const [page, t] = await fresh(url); const before = await look(page); await t('Thunder.buddy.run("reading-mode")'); await t.until((l) => l.sheet === 'reading'); await wait(200);
+  const read = () => page.evaluate(() => ({ aside: document.querySelector('#ads').getClientRects().length, size: document.querySelector('#p1').currentCSSZoom, line: parseFloat(getComputedStyle(document.querySelector('#p1')).lineHeight) / parseFloat(getComputedStyle(document.querySelector('#p1')).fontSize), bg: getComputedStyle(document.querySelector('#p1')).backgroundColor, wide: document.documentElement.scrollWidth <= innerWidth }));
+  let r = await read(); assert.equal(r.aside, 0); assert.ok(Math.abs(r.size - 1.15) < 0.01 && Math.abs(r.line - 1.7) < 0.05 && r.wide, JSON.stringify(r)); await clickText(page, t, 'Text size: more'); await clickText(page, t, 'Sepia'); r = await read(); assert.ok(Math.abs(r.size - 1.25) < 0.01); assert.equal(r.bg, 'rgb(246, 236, 214)');
+  await clickText(page, t, 'Focus on one paragraph'); await wait(300); await shot(page, 'reading'); await clickText(page, t, 'Hide distractions'); assert.equal((await read()).aside, 1); await clickText(page, t, 'Back to normal'); assert.deepEqual(await look(page), before); assert.equal((await t.look()).sheet, null);
+});
+await check('inspector describes an element, holds it, and keeps clicks from the page', async () => {
+  const [page, t] = await fresh('/article'); await t('Thunder.buddy.run("inspect-element")'); await page.evaluate(() => document.querySelector('.wrap').style.setProperty('margin-top', '260px')); const b = await page.locator('#buy').boundingBox(); await page.mouse.move(b.x - 60, b.y + 100); await page.mouse.move(b.x + 5, b.y + 5); await wait(100);
+  let text = (await inShadow(t, '.sheet')).text; assert.match(text, /button#buy/); assert.match(text, /border-radius6px/); await page.mouse.click(b.x + 5, b.y + 5); await page.mouse.move(100, 500); await wait(100); assert.match((await inShadow(t, '.sheet')).text, /button#buy/); assert.equal(await page.evaluate(() => clicks), 0); await shot(page, 'inspect');
+  await page.keyboard.press('Escape'); await t.until((l) => !l.sheet); await page.mouse.click(b.x + 5, b.y + 5); assert.equal(await page.evaluate(() => clicks), 1);
+});
+await check('selected text: count, save, note twice, look up; never in text boxes; can be off', async () => {
+  await clearItems(); const [page, t] = await fresh('/article?sel'); const p = await page.locator('#p1').boundingBox(); const pick = async (x = 130) => { await page.evaluate(() => getSelection().removeAllRanges()); await page.mouse.move(p.x + 2, p.y + 8); await page.mouse.down(); await page.mouse.move(p.x + x, p.y + 8, { steps: 5 }); await page.mouse.up(); await wait(120); };
+  await pick(); await shot(page, 'selection'); assert.ok(await inShadow(t, '.bar')); await clickText(page, t, 'Count'); assert.match((await t.look()).says, /^\d+ words, \d+ characters/); assert.ok(!await inShadow(t, '.bar'));
+  await pick(); await clickText(page, t, 'Save'); await t.until((l) => l.says?.startsWith('Text saved')); assert.match((await items('snippet'))[0].text, /^The river/); await pick(); await clickText(page, t, 'Note'); await t.until((l) => l.says === 'New note made.'); await pick(); await clickText(page, t, 'Note'); await t.until((l) => l.says?.startsWith('Added'));
+  const note = Object.values(await stored()).find((n) => n?.url?.endsWith('/article?sel') && n.checklist); assert.equal(note.body.match(/The river/g).length, 2);
+  // Only the address is checked; nothing is sent from a test.
+  await sw.evaluate(() => { globalThis.opened = []; globalThis.realCreate = chrome.tabs.create; chrome.tabs.create = async (o) => { opened.push(o.url); }; });
+  await page.mouse.dblclick(p.x + 45, p.y + 8); await wait(150); await clickText(page, t, 'Define'); await wait(100); await pick(); await clickText(page, t, 'Translate'); await wait(200); const urls = await sw.evaluate(() => { chrome.tabs.create = realCreate; return opened; });
+  assert.equal(urls[0], 'https://en.wiktionary.org/wiki/river'); assert.match(urls[1], /^https:\/\/translate\.google\.com\/\?sl=auto&tl=en&op=translate&text=The%20river/);
+  await set({ selectionBar: false }); await wait(150); await pick(); assert.ok(!await inShadow(t, '.bar')); await set(); const [p2, t2] = await fresh(); await p2.locator('#field').fill('some words here'); await p2.locator('#field').dblclick(); await wait(150); assert.ok(!await inShadow(t2, '.bar'));
+});
+await check('reading progress, link preview when on, and the way back to where reading stopped', async () => {
+  await set({ linkPreview: true, rememberScroll: true }); const [page, t] = await fresh('/article?long'); await page.locator('#out').hover(); await wait(700); assert.match((await inShadow(t, '.chip')).text, /127\.0\.0\.1 \(not secure\)/); await shot(page, 'chip');
+  await page.mouse.move(600, 600); await page.mouse.wheel(0, 1500); await wait(500); assert.ok((await inShadow(t, '.progress i')).w > 200); await page.goto(`${URL_}/?elsewhere`); await wait(300); await page.goto(`${URL_}/article?long`); await t.until((l) => l.says?.startsWith('Pick up'), 4000); assert.equal(await page.evaluate(() => scrollY), 0); await press(page, t, '.bubble button'); await page.waitForFunction(() => scrollY > 1200);
+  await set(); await page.goto(`${URL_}/article?quiet`); await t.until((l) => l.shown); await page.locator('#out').hover(); await wait(700); assert.ok(!await inShadow(t, '.chip'));
+});
+// --- Phase 4: personality and looks ---
+await check('hats: worn on the page, day and night, and earned ones appear', async () => {
+  const [page, t] = await fresh(); await sw.evaluate(() => chrome.storage.local.remove('progress')); const look = { hat: 'beanie', scale: 1, opacity: 1, nightClothes: true }; await set({ look, quiet: true }); await wait(300);
+  const red = () => t('(()=>{const c=Thunder.buddy.root.querySelector(".buddy canvas"),d=c.getContext("2d").getImageData(0,0,c.width,c.height).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]===224&&d[i+1]===72&&d[i+2]===90)n++;return n})()'); assert.ok(await red() > 10); await shot(page, 'hat');
+  await set({ look: { ...look, hat: 'none' }, quiet: true }); await wait(300); assert.equal(await red(), 0);
+  let p = await own('settings'); const list = () => p.getByLabel('Wears').locator('option').allTextContents(); assert.deepEqual(await list(), ['Nothing', 'Snow beanie', 'Sun hat', 'Rain hat']);
+  for (let i = 0; i < 5; i++) await sw.evaluate(() => award('save')); await p.reload(); await p.locator('body[data-ready]').waitFor(); assert.ok((await list()).includes('Party hat')); await p.getByLabel('Buddy', { exact: true }).selectOption('mochi'); await t.until((l) => l.name === 'Mochi'); await p.close();
+});
+await check('achievements and photo booth', async () => {
+  await sw.evaluate(async () => { await chrome.storage.local.remove('progress'); await award('screenshot'); await award('focus'); }); const p = await own('achievements'); await p.getByText('Level 2').waitFor(); assert.equal(await p.locator('li[data-done=true]').count(), 2); await shot(p, 'achievements'); await p.getByRole('button', { name: 'Wear', exact: true }).first().click(); await wait(200); assert.equal((await stored()).settings.look.hat, 'beret');
+  await p.goto(`chrome-extension://${extId}/panel/panel.html#photo`); await p.getByLabel('Pose').selectOption('dance'); await p.getByLabel('Background').selectOption('Night'); await wait(200); await shot(p, 'photo'); const got = p.waitForEvent('download'); await p.getByText('Save photo').click(); assert.equal((await got).suggestedFilename(), 'Thunder photo.png'); await p.close();
+});
+await check('personalities change how he behaves; repeated clicks make him playful', async () => {
+  await set({ gestures: { click: 'show-time' }, frequency: 'normal' }); const [page, t] = await fresh(); const c = await center(t); for (let i = 0; i < 4; i++) { await page.mouse.click(...c); await wait(450); } await t.until((l) => l.doing === 'signature' || l.doing === 'dance', 3000, 'playful');
+  await set({ personality: 'sleepy' }); await page.reload(); await t.until((l) => l.shown && l.doing === 'idle'); assert.equal(await t('Thunder.tuning({personality:"sleepy",frequency:"normal"}).sleepAfter'), 25000); const t0 = Date.now(); await t.skip(27000); await t.until((l) => ['yawn', 'sleep'].includes(l.doing), 9000, 'sleepy'); assert.ok(Date.now() - t0 < 10000);
+});
+await check('sound stays off until asked for, and stops when turned off', async () => {
+  await fresh(); const page = ctx.pages().at(-1); const [p2, t] = await fresh(); await t('globalThis.made=0;globalThis.RealAudio=AudioContext;globalThis.AudioContext=class extends RealAudio{constructor(){super();made++;globalThis.last=this}};1'); await p2.mouse.click(200, 300);
+  await t('Thunder.buddy.run("pat")'); await wait(100); assert.equal(await t('made'), 0); await set({ sound: true }); await wait(150); await t('Thunder.buddy.run("pat")'); await wait(100); assert.equal(await t('made'), 1); await set(); await wait(200); assert.equal(await t('last.state'), 'closed');
+});
+await check('dark colours, and reduced motion holds still', async () => {
+  await set({ theme: 'dark' }); const [page, t] = await fresh(); await page.emulateMedia({ reducedMotion: 'reduce' }); await t('Thunder.buddy.run("menu")'); await wait(250); await shot(page, 'menu-dark'); await page.keyboard.press('Escape'); await t('Thunder.buddy.run("open-backpack")'); const p = await panel(page); assert.ok(await p.evaluate(() => document.documentElement.classList.contains('dark'))); await wait(200); await shot(page, 'panel-dark');
+});
+// --- Phase 5: tabs, reminders and safety ---
+await check('tabs: find, switch, close duplicates but not pinned ones, group, save and rename a set', async () => {
+  for (const p of ctx.pages().slice(1)) await p.close(); const [page] = await fresh('/?first'); for (const u of ['/?dup', '/?dup', '/article?tabs']) { const p = await ctx.newPage(); await p.goto(URL_ + u); } const pinned = await ctx.newPage(); await pinned.goto(`${URL_}/?dup`); await sw.evaluate(async () => { const [t] = await chrome.tabs.query({ active: true }); await chrome.tabs.update(t.id, { pinned: true }); });
+  const urls = () => sw.evaluate(async () => (await chrome.tabs.query({})).map((t) => t.url)); const p = await own('tabs'); await p.getByLabel('Find an open tab').fill('old mill'); await p.waitForFunction(() => document.querySelectorAll('.items')[0].children.length === 1); await p.getByLabel('Find an open tab').fill(''); await p.getByText('Close 2 duplicates').click(); await p.getByText('No duplicates').waitFor(); assert.equal((await urls()).filter((u) => u?.endsWith('?dup')).length, 1); assert.ok(await sw.evaluate(async () => (await chrome.tabs.query({ pinned: true })).length === 1));
+  await p.getByText('Group by website').click(); await p.getByText('Made 1 group.').waitFor(); await p.getByRole('button', { name: 'Save these tabs' }).click(); const name = p.getByLabel('Name of this set'); await name.fill('Mill research'); await name.press('Tab'); await wait(300); const { sessions } = await stored(); assert.equal(sessions[0].name, 'Mill research'); assert.ok(sessions[0].tabs.length >= 3); await shot(p, 'tabs');
+  await p.getByLabel('Find an open tab').fill('?first'); await p.waitForFunction(() => document.querySelectorAll('.items')[0].children.length === 1); await p.getByText('Go', { exact: true }).click(); await wait(300); assert.ok(await sw.evaluate(async () => (await chrome.tabs.query({ active: true })).some((t) => t.url?.endsWith('?first')))); assert.ok(page); await p.close();
+});
+await check('a saved page can be a favourite and set a reminder that finds it again', async () => {
+  await clearItems(); const [page, t] = await fresh('/article?later'); await t('Thunder.buddy.run("save-page")'); await t.until((l) => l.says?.startsWith('Page saved')); await t('Thunder.buddy.run("open-backpack")'); const p = await panel(page); await p.getByLabel('Remind me').selectOption('in 2h'); await p.getByText('I will remind you').waitFor(); await wait(400);
+  const all = Object.entries(await stored()), r = all.find(([k, v]) => k.startsWith('reminder:') && /old mill/.test(v.text))[1]; assert.ok(Math.abs(r.dueAt - Date.now() - 7200000) < 70000); assert.ok(all.find(([k]) => k === `note:${r.noteId}`)[1].url.endsWith('?later'));
+  await p.locator('li[data-kind=page]').getByLabel('Favourite').click(); const q = await own('tabs'); await q.locator('button').filter({ hasText: 'The old mill' }).waitFor(); await q.close();
+});
+await check('a page that forbids frames opens the panel in its own window, which still works on the page', async () => {
+  const [page, t] = await fresh('/isolated'); const popup = ctx.waitForEvent('page'); await t('Thunder.buddy.run("command-center")'); const p = await popup; await p.locator('body[data-ready]').waitFor(); await p.keyboard.type('page outline'); await p.keyboard.press('Enter'); await t.until((l) => l.sheet === 'outline'); await p.close(); assert.ok(page);
+});
+await check('Chrome\'s own pages: commands explain, nothing breaks', async () => {
+  const other = await ctx.newPage(); await other.goto('chrome://version'); const p = await own('commands'); await p.keyboard.type('reading mode'); await p.keyboard.press('Enter'); await p.getByText(/cannot work on this page/).waitFor(); await p.close(); await other.close();
+  const [page, t] = await fresh(); await t('Thunder.buddy.run("reading-mode")'); assert.match((await t.look()).says, /not enough text/); assert.ok(page);
+});
+await check('no errors, one copy of everything, quiet when idle, nothing sent anywhere', async () => {
+  const seen = [], page = await ctx.newPage(); page.on('pageerror', (e) => seen.push(e.message)); page.on('console', (m) => m.type() === 'error' && seen.push(`${m.text()} ${m.location().url}`)); const asked = []; ctx.on('request', (r) => { if (!r.url().startsWith(URL_) && /^https?:/.test(r.url())) asked.push(r.url()); });
+  await page.close(); const [p, t] = await fresh('/article?clean'); p.on('pageerror', (e) => seen.push(e.message)); p.on('console', (m) => m.type() === 'error' && seen.push(`${m.text()} ${m.location().url}`));
+  for (const id of ['menu', 'tools-menu', 'pet-menu', 'page-outline', 'page-info', 'inspect-element', 'inspect-element', 'reading-mode', 'reading-mode', 'save-page', 'screenshot', 'open-notes', 'open-notes', 'open-backpack', 'settings', 'calculator', 'text-tools', 'qr-code', 'tabs', 'timer', 'photo', 'achievements', 'command-center', 'scroll-bottom', 'scroll-top', 'show-time', 'pat', 'come-down']) { await t(`Thunder.buddy.run(${JSON.stringify(id)})`); await wait(60); }
+  await wait(600); assert.deepEqual(seen, []); assert.deepEqual(asked, []); assert.equal(await p.evaluate(() => [...document.documentElement.children].filter((e) => !['HEAD', 'BODY'].includes(e.tagName)).length), 1); assert.ok(await t('Thunder.buddy.root.querySelectorAll("iframe").length') <= 2);
+});
+await check('touch: tap opens the menu, holding opens tools, dragging moves him', async () => {
+  await set({ putDown: 'stay' }); const [page, t] = await fresh(); const cdp = await ctx.newCDPSession(page); await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true }); const [x, y] = await center(t);
+  const touch = (type, ...p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p.length ? [{ x: p[0], y: p[1] }] : [] });
+  await touch('touchStart', x, y); await touch('touchEnd'); await t.until((l) => l.menu); assert.equal(await t('Thunder.buddy.root.querySelector(".menu:not(.bye)").dataset.name'), 'menu'); await page.keyboard.press('Escape'); await wait(400);
+  await touch('touchStart', x, y); await wait(700); assert.equal(await t('Thunder.buddy.root.querySelector(".menu:not(.bye)")?.dataset.name'), 'tools-menu'); await touch('touchEnd'); await page.keyboard.press('Escape'); await wait(400);
+  await touch('touchStart', x, y); for (let i = 1; i <= 8; i++) { await touch('touchMove', x + (600 - x) * i / 8, y + (300 - y) * i / 8); await wait(20); } await wait(150); await touch('touchEnd'); const l = await t.until((l) => l.pin); assert.ok(Math.abs(l.x - 600) < 8, `x ${l.x}`);
+});
+await check('each keyboard shortcut does its job', async () => {
+  const [page, t] = await fresh(); const press_ = (c) => sw.evaluate((c) => chrome.commands.onCommand.dispatch(c), c);
+  await press_('toggle-pet'); await t.until((l) => !l.shown); await press_('toggle-pet'); await t.until((l) => l.shown); await press_('command-center'); await t.until((l) => l.panel); await press_('toggle-notepad'); await t.until((l) => l.notepad); const n = (await items('shot')).length; await press_('screenshot'); for (let i = 0; i < 40 && (await items('shot')).length === n; i++) await wait(100); assert.equal((await items('shot')).length, n + 1); assert.ok(page);
 });
 await finish();

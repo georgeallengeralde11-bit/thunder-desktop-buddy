@@ -35,6 +35,8 @@ input[type=range] { width: 100%; accent-color: var(--ring); }
 .items { list-style: none; margin: 10px 0 0; padding: 0; }
 .items > li { display: flex; gap: 10px; padding: 9px 0; border-bottom: 2px solid var(--rule); }
 .items .grow > :not(.line, .clip) { display: block; } .items strong { overflow-wrap: anywhere; } .items .line { margin-top: 5px; flex-wrap: wrap; gap: 5px; } .items .line button, .items .line select { padding: 3px 6px; font-size: 12px; } .tabs { gap: 4px; } .tabs button { padding: 4px 5px; font-size: 12px; flex: auto; }
+.items > li > button:not(.thumb) { align-self: center; }
+.bar + p { margin-top: 6px; }
 .items .grow > textarea { min-height: 80px; margin-top: 4px; }
 .clip { overflow: hidden; display: -webkit-box !important; -webkit-line-clamp: 4; -webkit-box-orient: vertical; white-space: pre-wrap; overflow-wrap: anywhere; }
 .thumb { width: 92px; height: 62px; object-fit: cover; object-position: top; border: 2px solid var(--line); flex: none; cursor: pointer; padding: 0; }
