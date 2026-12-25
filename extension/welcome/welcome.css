@@ -19,3 +19,4 @@ legend { grid-column: 1 / -1; padding: 0; margin-bottom: 10px; font-weight: 700;
 ul { margin: 0; padding-left: 22px; max-width: 38em; } ul li { margin: 7px 0; }
 @media (max-width: 680px) { fieldset { grid-template-columns: repeat(4, 1fr); } h1 { font-size: 32px; line-height: 40px; } }
 kbd { font: inherit; font-weight: 700; background: #fff; border: 2px solid var(--line); padding: 0 6px; }
+a { color: #2f3aa8; }

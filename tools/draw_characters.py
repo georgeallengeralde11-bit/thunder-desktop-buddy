@@ -762,5 +762,13 @@ json.dump(list(CAST), open(os.path.join(OUT, 'characters', 'index.json'), 'w'))
 WHO, NIGHT, BARE = 'thunder', False, False; C.clear(); C.update(BASE)
 os.makedirs(os.path.join(OUT, 'icons'), exist_ok=True)
 face = Frame(); head(face, 24, 22, ears=0); icon = face.image().crop((8, 6, 40, 38))
-for n in (16, 32, 48, 128): icon.resize((n, n), Image.NEAREST if n % 32 == 0 else Image.LANCZOS).save(os.path.join(OUT, 'icons', f'{n}.png'))
-
+for n in (16, 32, 48): icon.resize((n, n), Image.NEAREST if n % 32 == 0 else Image.LANCZOS).save(os.path.join(OUT, 'icons', f'{n}.png'))
+# The Chrome Web Store wants the 128 icon to keep clear space around it, and a dark one to have a light edge.
+tight = icon.crop(icon.getbbox()); w, h = tight.width + 2, tight.height + 2
+shape = Image.new('L', (w, h))
+for dx in (0, 1, 2):
+    for dy in (0, 1, 2):
+        if dx == 1 or dy == 1: shape.paste(255, (dx, dy), tight.getchannel('A').point(lambda a: 255 if a else 0))
+edged = Image.new('RGBA', (w, h)); edged.paste((255, 255, 255, 255), (0, 0), shape); edged.alpha_composite(tight, (1, 1))
+store = Image.new('RGBA', (128, 128)); store.alpha_composite(edged.resize((w * 3, h * 3), Image.NEAREST), ((128 - w * 3) // 2, (128 - h * 3) // 2))
+store.save(os.path.join(OUT, 'icons', '128.png'))

@@ -94,7 +94,7 @@ More shortcuts: Alt+Shift+K command center, Alt+Shift+S screenshot, Alt+Shift+H 
 If a shortcut shows "Not set" after an update, choose **Change shortcuts** in Settings and type it in once.
 
 ## Privacy
-Everything stays in this Chrome profile. Web pages never receive the words of a note, reminder or task. Nothing is sent anywhere, with two exceptions you start yourself: **Define** opens Wiktionary and **Translate** opens Google Translate with the text you selected. Permissions and their reasons are in `docs/COMPANION-CHECKLIST.md`.
+Everything stays in this Chrome profile. Web pages never receive the words of a note, reminder or task. Nothing is sent anywhere, with two exceptions you start yourself: **Define** opens Wiktionary and **Translate** opens Google Translate with the text you selected. Permissions and their reasons are in `docs/COMPANION-CHECKLIST.md`, and the full privacy policy is in [PRIVACY.md](PRIVACY.md).
 
 Notes live only in this Chrome profile. Removing the extension deletes them, so use **All notes > Export all** first. That covers notes only: download any pictures you want to keep from the backpack.
 
@@ -105,3 +105,4 @@ Notes live only in this Chrome profile. Removing the extension deletes them, so 
 - `extension/src/actions.js` lists everything he can do. Menus, gestures, shortcuts and the command center all read it, and `content.js` or `panel/` carries it out.
 - `extension/panel/` holds the screens with private things. They run as extension pages, so websites cannot read them.
 - A character is a folder in `extension/characters` with `sheet.png` and `pack.json`, listed in `index.json`. New ones need no code unless they bring a new signature prop.
+- `npm run pack` checks the extension and makes the Chrome Web Store zip in `dist/`. `npm run store:pictures` takes the store pictures in `store/` again.
