@@ -3,7 +3,7 @@
   const T = globalThis.Thunder, P = T.panel, { el, icon } = T;
   const SUGGESTED = ['screenshot', 'save-page', 'open-notes', 'toggle-timer', 'page-outline', 'tabs'];
   // These have a screen here, so there is no need to go through the page.
-  const HERE = { 'open-backpack': 'backpack', settings: 'settings', calculator: 'calculator', 'text-tools': 'text', 'qr-code': 'qr', tabs: 'tabs', timer: 'timer', photo: 'photo', achievements: 'achievements' };
+  const HERE = { 'open-backpack': 'backpack', settings: 'settings', calculator: 'calculator', 'text-tools': 'text', 'qr-code': 'qr', tabs: 'tabs', timer: 'timer', photo: 'photo', wardrobe: 'wardrobe', achievements: 'achievements' };
   const QUIET = ['show-pet', 'hide-pet'];
 
   P.run = async (id) => {

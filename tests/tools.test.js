@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert/strict');
-for (const f of ['defaults', 'actions', 'calc', 'text', 'qr', 'pomodoro', 'progress', 'backpack-store', 'moods', 'duplicates', 'lines', 'chat']) require(`../extension/src/${f}.js`);
+for (const f of ['defaults', 'actions', 'calc', 'text', 'qr', 'pomodoro', 'progress', 'games', 'backpack-store', 'moods', 'duplicates', 'lines', 'chat']) require(`../extension/src/${f}.js`);
 const T = globalThis.Thunder, MIN = 60000;
 const area = () => { const d = {}; return { d, get: async (k) => structuredClone(k === null ? d : k in d ? { [k]: d[k] } : {}), set: async (o) => { Object.assign(d, structuredClone(o)); }, remove: async (k) => { for (const x of [].concat(k)) delete d[x]; } }; };
 
@@ -18,9 +18,60 @@ test('pomodoro: pause keeps the time left, long break every fourth', () => {
   assert.deepEqual(P.next({ phase: 'focus', round: 1 }, cfg), { phase: 'short', round: 1 }); assert.deepEqual(P.next({ phase: 'focus', round: 4 }, cfg), { phase: 'long', round: 4 }); assert.deepEqual(P.next({ phase: 'long', round: 4 }, cfg), { phase: 'focus', round: 5 });
   assert.ok(P.reading({ minutes: 25, endsAt: 9 }), 'timers saved by older versions still count as focus');
 });
+const NOON = new Date(2026, 5, 1, 12).getTime(), DAY = 86400000, never = () => 0.99;
+const earn = (p, what, times = 1, now = NOON) => { const all = []; for (let i = 0; i < times; i++) { const r = T.award(p, what, never, now); p = r.progress; all.push(...r.news); } return [p, all]; };
 test('progress: rewards once, levels rise, unlocks follow', () => {
-  let p, all = []; for (let i = 0; i < 6; i++) { const r = T.award(p, 'save', () => 0.99); p = r.progress; all.push(...r.news); }
-  assert.equal(all.filter((n) => n.startsWith('Packed lunch')).length, 1); assert.deepEqual(T.unlocked(p), ['party']); assert.equal(p.xp, 18); assert.equal(T.level(T.levelStart(5)), 5); assert.equal(T.level(T.levelStart(5) - 1), 4);
+  const [p, all] = earn(undefined, 'save', 6);
+  assert.equal(all.filter((n) => n.startsWith('Packed lunch')).length, 1); assert.deepEqual(T.unlocked(p), ['hat:party']); assert.equal(p.xp, 18); assert.equal(T.level(T.levelStart(5)), 5); assert.equal(T.level(T.levelStart(5) - 1), 4);
+  assert.deepEqual([T.isOpen(p, 'hat', 'party'), T.isOpen(p, 'hat', 'crown'), T.isOpen(p, 'hat', 'beanie'), T.isOpen(undefined, 'hover', 'glow')], [true, false, true, true]);
+});
+test('rewards: every one can be earned, none twice, and nothing needs winning except one badge', () => {
+  const ways = [...T.ACHIEVEMENTS.map((a) => a.gift).filter(Boolean), ...Object.values(T.LEVEL_GIFTS), ...T.MYSTERY, 'character:nova'];
+  assert.deepEqual([...ways].sort(), Object.keys(T.GIFTS).sort()); assert.equal(new Set(T.ACHIEVEMENTS.map((a) => a.id)).size, T.ACHIEVEMENTS.length); assert.ok(T.ACHIEVEMENTS.length >= 30);
+  for (const g of ways) assert.ok(T.howTo(g)); assert.ok(T.ACHIEVEMENTS.filter((a) => a.need[0] !== 'win' && !a.secret).length >= T.FRIEND_AT + 5);
+});
+test('progress saved by an older version keeps everything', () => {
+  const old = { since: 5, xp: 400, counts: { pet: 30, focus: 10 }, done: ['friend', 'deep', 'focused'], finds: { 'Moon rock': 2 } }, { progress: p } = T.award(old, 'pet', never, NOON);
+  assert.ok(['hat:bow', 'hat:crown', 'hat:headphones', 'scene:Beach', 'hover:hearts'].every((g) => T.unlocked(p).includes(g))); assert.equal(p.counts.pet, 31); assert.equal(p.since, 5); assert.equal(p.finds['Moon rock'], 2); assert.equal(old.counts.pet, 30);
+});
+test('daily tasks: three a day, stamps once, ten stamps a present, and a missed day costs nothing', () => {
+  let p = T.today(undefined, () => 0, NOON); assert.deepEqual(p.day.tasks, ['pats', 'two', 'shot']);
+  let news; [p, news] = earn(p, 'pet', 5); assert.equal(p.stamps, 1); assert.equal(news.filter((n) => n.startsWith('Task done')).length, 1); [p] = earn(p, { kind: 'game', game: 'rps', won: true }, 2); [p] = earn(p, 'screenshot'); assert.equal(p.stamps, 3); assert.equal(p.counts.fullday, 1); assert.ok(p.done.includes('fullday') && p.done.includes('todo'));
+  p = T.today(p, () => 0, NOON + 9 * DAY); assert.equal(p.stamps, 3); assert.deepEqual(p.day.done, []); assert.equal(p.counts.pet, 5);
+  for (let d = 10; p.presents < 1; d++) { p = T.today(p, () => 0, NOON + d * DAY); [p] = earn(p, 'pet', 3, NOON + d * DAY); assert.ok(d < 40); } assert.equal(p.stamps, 0); assert.ok(p.done.includes('card'));
+  const got = T.openPresent(p, () => 0, NOON); assert.ok(T.MYSTERY.includes(got.gift)); assert.ok(T.unlocked(got.progress).includes(got.gift)); assert.equal(T.openPresent(got.progress, () => 0, NOON).gift, null);
+  const full = T.openPresent({ ...p, gifts: [...T.MYSTERY] }, () => 0, NOON); assert.equal(full.points, 100); assert.equal(full.gift, null);
+});
+test('games count towards rewards, best scores are kept, nonsense is ignored, and Nova comes after 20', () => {
+  let [p] = earn(undefined, { kind: 'game', game: 'catch', won: true, score: 60 }, 2); assert.equal(p.counts.treats, 120); assert.ok(p.done.includes('treats') && p.done.includes('player')); [p] = earn(p, { kind: 'game', game: 'catch', score: 4 }); assert.equal(p.best.catch, 60); assert.equal(p.counts.lost, 1);
+  assert.deepEqual(earn(p, { kind: 'game', game: 'chess' })[0].counts, p.counts); assert.deepEqual(earn(p, 'toString')[0].counts, p.counts);
+  const done = T.ACHIEVEMENTS.filter((a) => a.id !== 'model').slice(0, 19).map((a) => a.id); assert.ok(!T.unlocked({ done }).includes('character:nova')); const r = T.award({ done, counts: {}, xp: 0, finds: {} }, 'photo', never, NOON); assert.ok(r.gifts.includes('character:nova')); assert.match(r.news[0], /Somebody new/);
+  assert.ok(T.award(undefined, 'pet', never, new Date(2026, 5, 1, 2).getTime()).progress.done.includes('owl'));
+});
+test('catch: treats score, socks hurt, misses are free, and it always ends', () => {
+  const play = (follow, random) => { const g = T.createCatch({ width: 1000, height: 800, random }), seen = []; let x = 500; for (let t = 0; !g.over && t < 60000; t += 16) { const next = follow(g); if (next !== undefined) x = next; seen.push(...g.step(16, x)); } return [g, seen]; };
+  let n = 0; const mixed = () => (n = (n + 0.381966) % 1), nearest = (want) => (g) => g.items.filter((i) => want(i) && i.y < 790).sort((a, b) => b.y - a.y)[0]?.x;
+  const [good] = play(nearest((i) => i.kind !== 'sock'), mixed); assert.ok(good.over && good.won, `score ${good.score}`);
+  const [bad, seen] = play(nearest((i) => i.kind === 'sock'), mixed); assert.equal(bad.hearts, 0); assert.equal(seen.filter((s) => s === 'ouch').length, 3); assert.equal(seen.at(-1), 'over');
+  const [away] = play(() => -999, mixed); assert.equal(away.hearts, 3); assert.equal(away.score, 0); assert.ok(away.over && !away.won); assert.ok(away.items.length < 20);
+});
+test('copy me: grows by one, forgives once, ends after eight', () => {
+  const g = T.createCopy({ random: () => 0.3 }); for (let r = 1; r <= 8; r++) { const list = [...g.grow()]; assert.equal(list.length, r); if (r === 3) { assert.equal(g.press((list[0] + 1) % 4), 'again'); } list.forEach((m, i) => assert.equal(g.press(m), i < r - 1 ? 'good' : r === 8 ? 'over' : 'round')); if (r === 1) g.list.length = 1; if (r === 2) break; }
+  let n = 0; const h = T.createCopy({ random: () => (n = (n + 0.37) % 1) }); for (let r = 1; r <= 8; r++) for (const m of [...h.grow()]) h.press(m); assert.ok(h.over && h.won); assert.equal(h.rounds, 8);
+  const w = T.createCopy({ random: () => 0 }); w.grow(); assert.equal(w.press(1), 'again'); assert.equal(w.press(1), 'over'); assert.ok(!w.won);
+});
+test('rock, paper, scissors and tic-tac-toe follow the rules, and can be won', () => {
+  assert.deepEqual([T.beats('rock', 'scissors'), T.beats('scissors', 'rock'), T.beats('paper', 'rock'), T.beats('paper', 'paper')], [1, -1, 1, 0]);
+  assert.equal(T.oxoEnd(['you', 'you', 'you', ...Array(6).fill(null)]).who, 'you'); assert.equal(T.oxoEnd(Array(9).fill(null)), null);
+  const cells = ['you', 'you', null, null, 'pet', null, null, null, null]; assert.equal(T.oxoMove(cells, () => 0.9), 2, 'blocks'); assert.equal(T.oxoMove(['you', 'you', null, 'pet', 'pet', null, null, null, null], () => 0.9), 5, 'finishes');
+  let seed = 1; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647, ends = {}; for (let k = 0; k < 400; k++) { const c = Array(9).fill(null); let who = k % 2 ? 'you' : 'pet', end; while (!(end = T.oxoEnd(c))) { const i = T.oxoMove(who === 'pet' ? c : c.map((x) => (x === 'you' ? 'pet' : x && 'you')), random); assert.equal(c[i], null); c[i] = who; who = who === 'you' ? 'pet' : 'you'; } ends[end.who] = (ends[end.who] ?? 0) + 1; }
+  assert.ok(ends.you > 60 && ends.pet > 60, JSON.stringify(ends));
+});
+test('hide and seek: places on a bare page, never off the window, and only the right part shows', () => {
+  for (const [boxes, view, s] of [[[], { width: 1200, height: 800 }, 1], [[], { width: 360, height: 500 }, 1.5], [[{ left: 200, right: 500, top: 300, bottom: 420 }, { left: 100, right: 1100, top: 600, bottom: 640 }], { width: 1200, height: 800 }, 1]]) {
+    const spots = T.hidingSpots(boxes, view, s); assert.ok(spots.length >= 3, String(spots.length));
+    for (const p of spots) { const { x, y, keep, box } = T.hiddenAt(p, 20 * s, s); assert.ok(box.left >= 0 && box.top >= 0 && box.left + box.width <= view.width && box.top + box.height <= view.height); if (keep.bottom !== undefined) assert.equal(box.top + box.height, keep.bottom); if (keep.right !== undefined) assert.equal(box.left + box.width, keep.right); assert.ok(Number.isFinite(x + y)); }
+  }
 });
 test('backpack: search, saving twice, collections keep their things, unsafe addresses refused', async () => {
   let now = 1; const a = area(), b = T.createBackpack(a, () => now++);

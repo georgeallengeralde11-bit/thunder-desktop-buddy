@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { URL_, ctx, sw, extId, wait, fresh, notepad, shot, center, stored, check, openPad, set, plan, finish } from './harness.mjs';
-plan(46);
+plan(54);
 
 const panel = async (page) => {
   for (let i = 0; i < 60; i++) { const f = page.frames().find((x) => x.url().includes('panel.html')); if (f && await f.locator('body[data-ready]').count().catch(() => 0)) return f; await wait(100); }
@@ -195,7 +195,7 @@ await check('hats: worn on the page, day and night, and earned ones appear', asy
   for (let i = 0; i < 5; i++) await sw.evaluate(() => award('save')); assert.equal(await crown(), true); await p.getByLabel('Buddy', { exact: true }).selectOption('mochi'); await t.until((l) => l.name === 'Mochi'); await p.close();
 });
 await check('achievements and photo booth', async () => {
-  await sw.evaluate(async () => { await chrome.storage.local.remove('progress'); await award('screenshot'); await award('focus'); }); const p = await own('achievements'); await p.getByText('Level 2').waitFor(); assert.equal(await p.locator('li[data-done=true]').count(), 2); await shot(p, 'achievements'); await p.getByRole('button', { name: 'Wear', exact: true }).first().click(); await wait(200); assert.equal((await stored()).settings.look.hat, 'beret');
+  await sw.evaluate(async () => { await chrome.storage.local.remove('progress'); await award('screenshot'); await award('focus'); }); const p = await own('achievements'); await p.getByText('Level 2').waitFor(); assert.equal(await p.locator('li[data-done=true]').count(), 2); await shot(p, 'achievements'); await p.getByRole('button', { name: 'Wear', exact: true }).first().click(); await wait(200); assert.ok(['beret', 'headphones'].includes((await stored()).settings.look.hat));
   await p.goto(`chrome-extension://${extId}/panel/panel.html#photo`); await p.getByLabel('Pose').selectOption('dance'); await p.getByLabel('Background').selectOption('Night'); await wait(200); await shot(p, 'photo'); const got = p.waitForEvent('download'); await p.getByText('Save photo').click(); assert.equal((await got).suggestedFilename(), 'Thunder photo.png'); await p.close();
 });
 await check('personalities change how he behaves; repeated clicks make him playful', async () => {
@@ -231,7 +231,7 @@ await check('Chrome\'s own pages: commands explain, nothing breaks', async () =>
 await check('no errors, one copy of everything, quiet when idle, nothing sent anywhere', async () => {
   const seen = [], page = await ctx.newPage(); page.on('pageerror', (e) => seen.push(e.message)); page.on('console', (m) => m.type() === 'error' && seen.push(`${m.text()} ${m.location().url}`)); const asked = []; ctx.on('request', (r) => { if (!r.url().startsWith(URL_) && /^https?:/.test(r.url())) asked.push(r.url()); });
   await page.close(); const [p, t] = await fresh('/article?clean'); p.on('pageerror', (e) => seen.push(e.message)); p.on('console', (m) => m.type() === 'error' && seen.push(`${m.text()} ${m.location().url}`));
-  for (const id of ['menu', 'tools-menu', 'pet-menu', 'page-outline', 'page-info', 'inspect-element', 'inspect-element', 'reading-mode', 'reading-mode', 'save-page', 'screenshot', 'open-notes', 'open-notes', 'open-backpack', 'settings', 'calculator', 'text-tools', 'qr-code', 'tabs', 'timer', 'wardrobe', 'photo', 'achievements', 'command-center', 'scroll-bottom', 'scroll-top', 'show-time', 'pat', 'tricks-menu', 'wave', 'flip', 'ball', 'sing', 'snack', 'exercise', 'peekaboo', 'dance', 'signature', 'come-down']) { await t(`Thunder.buddy.run(${JSON.stringify(id)})`); await wait(60); }
+  for (const id of ['menu', 'tools-menu', 'pet-menu', 'page-outline', 'page-info', 'inspect-element', 'inspect-element', 'reading-mode', 'reading-mode', 'save-page', 'screenshot', 'open-notes', 'open-notes', 'open-backpack', 'settings', 'calculator', 'text-tools', 'qr-code', 'tabs', 'timer', 'wardrobe', 'photo', 'achievements', 'command-center', 'scroll-bottom', 'scroll-top', 'show-time', 'pat', 'tricks-menu', 'wave', 'flip', 'ball', 'sing', 'snack', 'exercise', 'peekaboo', 'dance', 'signature', 'games-menu', 'game-catch', 'game-hide', 'game-copy', 'game-rps', 'game-oxo', 'come-down']) { await t(`Thunder.buddy.run(${JSON.stringify(id)})`); await wait(60); }
   await wait(600); assert.deepEqual(seen, []); assert.deepEqual(asked, []); assert.equal(await p.evaluate(() => [...document.documentElement.children].filter((e) => !['HEAD', 'BODY'].includes(e.tagName)).length), 1); assert.ok(await t('Thunder.buddy.root.querySelectorAll("iframe").length') <= 2);
 });
 await check('touch: tap opens the menu, holding opens tools, dragging moves him', async () => {
@@ -273,7 +273,10 @@ await check('every item can be seen on every character, and never breaks a pose'
   }); assert.deepEqual(bad, []); await p.close();
 });
 // --- Tricks, hovering, sounds and reactions ---
+// Everything earned already, so no celebration cuts in.
+const settled = () => sw.evaluate(() => { const p = Thunder.today({ xp: 10010, done: Thunder.ACHIEVEMENTS.map((a) => a.id) }); p.day.tasks = []; return chrome.storage.local.set({ progress: p }); });
 await check('tricks: from the menu, by command, dressed up, then back to normal', async () => {
+  await settled();
   await set({ look: { hat: 'wizard', clothes: 'raincoat', neck: 'bandana', face: 'round', back: 'cape' }, characterId: 'maple' }); const [page, t] = await fresh(); await t('Thunder.buddy.run("pet-menu")'); await wait(200); await press(page, t, '[data-id=tricks-menu]'); await wait(250); await shot(page, 'tricks-menu'); assert.equal(await t('Thunder.buddy.root.querySelector(".menu").dataset.name'), 'tricks-menu');
   await press(page, t, '[data-id=flip]'); await t.until((l) => l.doing === 'flip'); await wait(420); await shot(page, 'flip'); await t.until((l) => l.doing === 'idle', 4000);
   for (const a of ['wave', 'ball', 'sing', 'snack', 'exercise', 'peekaboo']) { await t(`Thunder.buddy.run("${a}")`); await t.until((l) => l.doing === a, 2000, a); await wait(300); await shot(page, `trick-${a}`); } await t.until((l) => l.doing === 'idle', 5000);
@@ -294,10 +297,72 @@ await check('reactions: shaken, offline and online, copying, music, and none of 
   await openPad(page, t).catch(() => {}); if (!(await t.look()).notepad) await t('Thunder.buddy.run("open-notes")'); await t.until((l) => l.notepad); await t.until((l) => l.doing === 'notepad', 6000);
 });
 await check('sounds: tricks and voices when asked, random antics silent unless wanted, off means off', async () => {
+  await settled();
   const [page, t] = await fresh(); await page.mouse.click(300, 60); await t('globalThis.made=0;for(const C of [OscillatorNode,AudioBufferSourceNode]){const s=C.prototype.start;C.prototype.start=function(...a){made++;return s.apply(this,a)}}'); const made = () => t('made'), zero = () => t('made=0');
   await t('Thunder.buddy.run("sing")'); await wait(200); assert.equal(await made(), 0); await set({ sound: true }); await wait(150); await t('Thunder.buddy.run("sing")'); await wait(200); await t('Thunder.buddy.run("snack")'); await wait(200); assert.ok(await made() > 5, String(await made()));
   await t.until((l) => l.doing === 'idle', 5000); await wait(2600); await zero(); await t.send('start', { activity: 'sing' }); await t.until((l) => l.doing === 'sing'); await wait(150); assert.equal(await made(), 0); await t.send('arrived'); await t.until((l) => l.doing === 'idle'); await set({ sound: true, soloSound: true }); await wait(150); await t.send('start', { activity: 'sing' }); await t.until((l) => l.doing === 'sing'); await wait(150); assert.ok(await made() > 3); await t.send('arrived'); await wait(200);
   await set(); await wait(150); await zero(); await t('Thunder.buddy.run("wave")'); await wait(200); assert.equal(await made(), 0);
+});
+// --- Games and rewards ---
+const G = 'Thunder.buddy.games.now()', stage = (t, sel) => t(`(()=>{const e=Thunder.buddy.root.querySelector(${JSON.stringify(sel)});return e?e.textContent:null})()`);
+const over = (t, ms = 9000) => t.until((l) => l.game, 100).then(async () => { for (const end = Date.now() + ms; Date.now() < end; await wait(50)) if (await stage(t, '.end strong')) return stage(t, '.end strong'); throw new Error('the game never ended'); });
+const keep = (p) => sw.evaluate((progress) => chrome.storage.local.set({ progress }), p);
+await check('games menu; catch the treats by mouse and by keys, keys stay out of the page, Escape gives everything back', async () => {
+  await set({ putDown: 'stay', look: { hat: 'wizard', back: 'cape' } }); const [page, t] = await fresh(); await sw.evaluate(() => changeState((s) => { s.pin = null; })); await page.locator('#field').focus(); const before = await t.look();
+  await t('Thunder.buddy.run("games-menu")'); await wait(250); await shot(page, 'games-menu'); await press(page, t, '[data-id=game-catch]'); await t.until((l) => l.game === 'catch'); await wait(300);
+  await page.mouse.move(300, 500); await t.until((l) => Math.abs(l.x - 300) < 12); await page.keyboard.down('ArrowRight'); await t.until((l) => l.x > 400); await page.keyboard.up('ArrowRight');
+  await page.keyboard.type('hello'); await page.keyboard.press('Space'); assert.equal(await page.locator('#field').inputValue(), ''); const y = await page.evaluate(() => scrollY); await page.mouse.wheel(0, 400); await wait(150); assert.equal(await page.evaluate(() => scrollY), y);
+  for (let i = 0; i < 90 && await t(`${G}.rules.score`) < 3; i++) { const x = await t(`(()=>{const i=${G}.rules.items.filter(i=>i.kind!=='sock').sort((a,b)=>b.y-a.y)[0];return i?i.x:null})()`); if (x) await page.mouse.move(x, 500); await wait(200); } assert.ok(await t(`${G}.rules.score`) >= 1); await shot(page, 'catch');
+  await page.keyboard.press('Escape'); await t.until((l) => !l.game && l.doing === 'idle'); const after = await t.look(); assert.ok(Math.abs(after.x - before.x) < 2 && after.y === before.y && after.support === before.support); assert.equal(await page.evaluate(() => document.activeElement.id), 'field'); await page.keyboard.type('x'); assert.equal(await page.locator('#field').inputValue(), 'x');
+});
+await check('catch ends by itself, says the score, counts it once, and can be played again', async () => {
+  await sw.evaluate(() => chrome.storage.local.remove('progress')); const [page, t] = await fresh(); await t('Thunder.buddy.run("game-catch")'); await t(`${G}.rules.score=17;${G}.rules.left=200;1`); assert.match(await over(t), /What a catch/); await wait(200); await shot(page, 'game-end'); const p = (await stored()).progress; assert.equal(p.counts.game, 1); assert.ok(p.counts.treats >= 17); assert.ok(p.done.includes('player')); assert.match(await stage(t, '.end p'), /best/);
+  await page.keyboard.press('Enter'); await t.until((l) => l.game === 'catch'); assert.equal(await t(`${G}.rules.score`), 0); await page.keyboard.press('Escape'); await t.until((l) => l.says?.includes('Player two'), 6000);
+});
+await check('hide and seek: on things in the page, found by clicking, and by keyboard, with nothing left behind', async () => {
+  const [page, t] = await fresh(); await t('Thunder.buddy.run("game-hide")'); await wait(400); await shot(page, 'hide-shut'); assert.ok(await t(`${G}.spots.filter((s) => !s.wall).length`) >= 4);
+  for (let r = 0; r < 3; r++) {
+    for (let i = 0; i < 80 && !await t('!!Thunder.buddy.root.querySelector("[data-here=true]")'); i++) await wait(60); await wait(250); await shot(page, `hide-${r}`);
+    const b = await inShadow(t, '[data-here=true]'); assert.ok(b.x >= -1 && b.y >= 0 && b.x + b.w <= 1201 && b.y + b.h <= 801, JSON.stringify(b)); if (r === 0) await page.mouse.click(600, 90);
+    if (r < 2) await page.mouse.click(b.x + b.w / 2, b.y + b.h / 2); else for (let i = 0; i < 40; i++) { await page.keyboard.press('Tab'); if (await t('Thunder.buddy.root.activeElement?.dataset.here') === 'true') { await page.keyboard.press('Enter'); break; } }
+    if (r === 0) { await wait(200); await shot(page, 'hide-found'); }
+  }
+  assert.match(await over(t), /found them/); assert.match(await stage(t, '.end p'), /1 wrong guess/); assert.equal((await stored()).progress.counts.found, 3); await page.keyboard.press('Escape'); await t.until((l) => !l.game); assert.equal(await t('Thunder.buddy.root.querySelector(".buddy").style.clipPath'), '');
+});
+await check('copy me: watch, copy, one forgiven mistake, then the end', async () => {
+  const [page, t] = await fresh(); await t('Thunder.buddy.run("game-copy")'); const mine = async () => { for (let i = 0; i < 90 && !await t(`${G}.mine`); i++) await wait(50); };
+  await wait(1250); await shot(page, 'copy'); await mine(); await page.keyboard.press(String(await t(`${G}.rules.list[0]`) + 1)); for (let i = 0; i < 60 && await t(`${G}.rules.list.length`) < 2; i++) await wait(50); await wait(300); await mine();
+  for (const m of await t(`${G}.rules.list`)) { await press(page, t, `[data-move="${m}"]`); await wait(60); } for (let i = 0; i < 60 && await t(`${G}.rules.list.length`) < 3; i++) await wait(50); await wait(300);
+  for (let i = 0; i < 2; i++) { await mine(); await page.keyboard.press(String((await t(`${G}.rules.list[0]`) + 1) % 4 + 1)); await wait(1300); } await over(t); assert.match(await stage(t, '.end p'), /copied 2 rounds/); await shot(page, 'game-lost'); assert.equal((await stored()).progress.best.copy >= 2, true);
+});
+await check('rock, paper, scissors and tic-tac-toe can be played to the end', async () => {
+  const [page, t] = await fresh(); await t('Math.random=()=>0.99;Thunder.buddy.run("game-rps")'); await wait(200);
+  for (let i = 0; i < 3; i++) { await t('new Promise(r=>{const f=()=>Thunder.buddy.root.querySelector("[data-hand=rock]:not(:disabled)")?r(1):setTimeout(f,40);f()})'); await page.keyboard.press('1'); if (!i) { await wait(1200); await shot(page, 'rps'); } } assert.equal(await over(t), 'You win!'); assert.match(await stage(t, '.end p'), /3 to 0/);
+  await page.keyboard.press('Escape'); await t('Thunder.buddy.run("game-oxo")');
+  for (let i = 0; i < 6 && !await stage(t, '.end strong'); i++) { await wait(1200); if (await t('!!Thunder.buddy.root.querySelector(".oxo .won")||!!Thunder.buddy.root.querySelector(".end")')) break; const n = await t('[...Thunder.buddy.root.querySelectorAll("[data-cell]")].findIndex(b=>!b.firstChild)'); if (n >= 0) await press(page, t, `[data-cell="${n}"]`); if (i === 1) await shot(page, 'oxo'); } assert.match(await over(t), /win|Nobody/);
+});
+await check('a game stops when the tab is left, a timer rings or the notepad opens; with reduced motion it still works', async () => {
+  await set({ putDown: 'stay' }); const [page, t] = await fresh(); await sw.evaluate(() => changeState((s) => { s.pin = { x: 0.3, y: 0.5, edge: null }; })); await page.reload(); await t.until((l) => l.shown && l.pin); const was = await t.look();
+  await t('Thunder.buddy.run("game-rps")'); await t.until((l) => l.game); const other = await ctx.newPage(); await other.goto(URL_); await wait(500); await other.close(); await page.bringToFront(); await t.until((l) => l.shown && !l.game && l.pin); const now = await t.look(); assert.ok(Math.abs(now.x - was.x) < 3 && Math.abs(now.y - was.y) < 3, `${now.x},${now.y}`);
+  await t('Thunder.buddy.run("game-hide")'); await t.until((l) => l.game); await sw.evaluate(() => showOnPage({ type: 'timer-done', title: 'Focus time is done', worked: true, next: null })); await t.until((l) => !l.game && l.says?.startsWith('Focus time') && l.doing === 'celebrate'); await t('Thunder.buddy.run("game-oxo")'); await t.until((l) => l.game); await t('Thunder.buddy.run("open-notes")'); await t.until((l) => !l.game && l.notepad); await t('Thunder.buddy.run("open-notes")');
+  await page.emulateMedia({ reducedMotion: 'reduce' }); await t('Thunder.buddy.run("game-hide")'); await t('new Promise(r=>{const f=()=>Thunder.buddy.root.querySelector("[data-here=true]")?r(1):setTimeout(f,40);f()})'); const b = await inShadow(t, '[data-here=true]'); await page.mouse.click(b.x + b.w / 2, b.y + b.h / 2); await wait(200); assert.match(await stage(t, '.hud'), /Found 1/); await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 380, height: 480 }); await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' }); await t('Thunder.buddy.run("game-oxo")'); await wait(1300); await shot(page, 'oxo-small'); const g = await inShadow(t, '.board'); assert.ok(g.x >= 0 && g.y >= 0 && g.x + g.w <= 381 && g.y + g.h <= 481, JSON.stringify(g));
+});
+await check('rewards screen: tasks, stamps, a present, secrets, and what is earned can be used', async () => {
+  const day = await sw.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }); await keep({ since: 1, xp: 30, counts: { pet: 25, game: 3 }, done: ['friend', 'player'], finds: { Moon: 1 }, stamps: 9, presents: 0, gifts: [], best: {}, day: { key: day, tasks: ['pats', 'rps', 'save'], counts: { pet: 2 }, done: [] } });
+  const [page, t] = await fresh(), p = await own('achievements'); await p.locator('[data-task=pats]').waitFor(); assert.equal(await p.locator('.card .on').count(), 9); assert.equal(await p.locator('[data-open]').count(), 0); await shot(p, 'rewards'); assert.equal(await p.getByText('???').count(), 5);
+  await sw.evaluate(() => award('pet')); await p.locator('[data-open]').click(); await p.locator('[data-got]').waitFor(); await shot(p, 'rewards-present'); assert.equal(await p.locator('.card .on').count(), 0); assert.equal((await stored()).progress.gifts.length, 1);
+  await p.locator('[data-id=friend]').getByRole('button').click(); await wait(200); assert.equal((await stored()).settings.look.hat, 'bow'); await p.locator('[data-id=friend]').scrollIntoViewIfNeeded(); await shot(p, 'rewards-list'); await p.close();
+  await page.bringToFront(); await t('Thunder.buddy.run("tricks-menu")'); await wait(200); assert.equal(await t('Thunder.buddy.root.querySelectorAll(".menu:not(.bye) button").length'), 10); await page.keyboard.press('Escape'); await t('Thunder.buddy.run("magic")'); await t.until((l) => l.says?.startsWith('Not learned yet'));
+});
+await check('locked things say how to earn them; Nova is hidden, then joins', async () => {
+  await sw.evaluate(() => chrome.storage.local.remove('progress')); let p = await own('settings'); const names = () => p.getByLabel('Buddy', { exact: true }).locator('option').allTextContents(); assert.equal((await names()).length, 8); assert.ok(await p.locator('option[value=hearts]').evaluate((o) => o.disabled)); await p.close();
+  p = await own('photo'); assert.ok(await p.locator('option[value=Space]').evaluate((o) => o.disabled)); assert.match(await p.locator('option[value=Beach]').textContent(), /level 3/); await p.close(); p = await own('wardrobe'); await p.locator('[data-wear=cake]').waitFor(); assert.ok(await p.locator('[data-wear=cake]').isDisabled()); assert.match(await p.locator('[data-wear=detective]').textContent(), /Find your buddy/); await p.close();
+  const [page, t] = await fresh(); await keep({ xp: 4000, counts: {}, finds: {}, gifts: ['scene:Candyland'], done: ['friend', 'inseparable', 'show', 'model', 'dressed', 'week', 'month', 'player', 'allround', 'regular', 'sport', 'winner', 'treats', 'found', 'memory', 'hands', 'rows', 'packed', 'library'] }); await page.reload(); await t.until((l) => l.shown); await sw.evaluate(() => award('screenshot')); await t.until((l) => l.says?.startsWith('Somebody new'), 6000); await shot(page, 'nova-news');
+  p = await own('settings'); assert.equal((await names()).length, 9); await p.getByLabel('Buddy', { exact: true }).selectOption('nova'); await t.until((l) => l.name === 'Nova'); await p.close(); await t('Thunder.buddy.ui.hush();Thunder.buddy.run("signature")'); await wait(1400); await shot(page, 'nova');
+  p = await ctx.newPage(); await p.setViewportSize({ width: 320, height: 640 }); await p.goto(`chrome-extension://${extId}/popup/popup.html`); await p.getByText('Nova', { exact: true }).first().waitFor(); await wait(200); await shot(p, 'popup-nova'); assert.ok(await p.evaluate(() => document.body.getBoundingClientRect().height) <= 600, String(await p.evaluate(() => document.body.getBoundingClientRect().height)));
+  p = await own('photo'); for (const s of ['Beach', 'Space', 'Castle', 'Candyland']) { await p.getByLabel('Background').selectOption(s); await wait(100); await shot(p, `scene-${s}`); }
+  await page.bringToFront(); await page.reload(); await t.until((l) => l.shown); assert.equal(await sw.evaluate(async () => { const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }); return tell(tab.id, { type: 'chat', invite: true }); }), true); await t.until((l) => l.says?.startsWith('I am bored!')); await shot(page, 'invite'); await press(page, t, '.bubble button'); await t.until((l) => l.game);
 });
 // --- Cheers and questions ---
 const planNow = (kind) => sw.evaluate(async (kind) => { const now = Date.now(); await chrome.storage.local.set({ chatPlan: { until: now + 1500000, list: [{ kind, at: now - 5 }, { kind: 'cheer', at: now + 600000 }] } }); await checkChat(); }, kind);

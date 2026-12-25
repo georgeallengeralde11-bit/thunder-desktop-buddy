@@ -4,8 +4,9 @@
 
   P.view('settings', { title: 'Settings', async show(box) {
     const s = () => P.settings();
-    const pick = (label, value, options, save) => el('label', { className: 'set' }, label, el('select', { 'aria-label': label, on: { change: P.try((e) => save(e.target.value)) } },
-      ...Object.entries(options).map(([v, text]) => el('option', { value: v, selected: v === String(value) }, text))));
+    const { progress } = await P.local.get('progress');
+    const pick = (label, value, options, save, shut = () => null) => el('label', { className: 'set' }, label, el('select', { 'aria-label': label, on: { change: P.try((e) => save(e.target.value)) } },
+      ...Object.entries(options).map(([v, text]) => el('option', { value: v, selected: v === String(value), disabled: !!shut(v) && v !== String(value) }, shut(v) ? `${text} (${shut(v).toLowerCase()})` : text))));
     const check = (label, key) => el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: s()[key], data: { key }, on: { change: P.try(async (e) => { await P.save({ [key]: e.target.checked }); if (key === 'rememberScroll' && !e.target.checked) await P.local.remove('places'); }) } }), label);
     const slide = (label, value, min, max, step, show, save) => {
       const out = el('span', { className: 'soft' }, show(value));
@@ -16,7 +17,7 @@
     const percent = (v) => `${Math.round(v * 100)}%`;
     const does = { none: 'Nothing', ...Object.fromEntries(T.ACTIONS.filter((a) => !['show-pet', 'command-center'].includes(a.id) || a.id === 'command-center').map((a) => [a.id, a.label])) };
     const about = el('p', { className: 'soft' }, T.PERSONALITIES[s().personality].about);
-    const names = Object.fromEntries(await Promise.all((await (await fetch('../characters/index.json')).json()).map(async (id) => [id, (await (await fetch(`../characters/${id}/pack.json`)).json()).name])));
+    const names = Object.fromEntries(await Promise.all((await (await fetch('../characters/index.json')).json()).filter((id) => T.isOpen(progress, 'character', id) || id === s().characterId).map(async (id) => [id, (await (await fetch(`../characters/${id}/pack.json`)).json()).name])));
 
     box.append(
       el('h2', {}, 'Look'),
@@ -29,9 +30,9 @@
       el('h2', {}, 'Personality'),
       pick('Type', s().personality, Object.fromEntries(Object.entries(T.PERSONALITIES).map(([k, v]) => [k, v.label])), async (personality) => { await P.save({ personality }); about.textContent = T.PERSONALITIES[personality].about; }), about,
       pick('Random antics', s().frequency, { off: 'Never', calm: 'Seldom', normal: 'Normal', lively: 'Often' }, (frequency) => P.save({ frequency })),
-      check('Stay in one place', 'quiet'), check('Say hello', 'greetings'), check('Cheer me on and ask me questions', 'chats'), check('Announce the time every hour', 'bannerOn'), 
+      check('Stay in one place', 'quiet'), check('Say hello', 'greetings'), check('Cheer me on and ask me questions', 'chats'), check('Ask me to play sometimes', 'invites'), check('Announce the time every hour', 'bannerOn'), 
       el('h2', {}, 'Hover and sound'),
-      pick('When I point at my buddy', s().hover, T.HOVERS, (hover) => P.save({ hover })), check('Show the name when I point', 'nameTag'),
+      pick('When I point at my buddy', s().hover, T.HOVERS, (hover) => P.save({ hover }), (v) => (T.isOpen(progress, 'hover', v) ? null : T.howTo(`hover:${v}`))), check('Show the name when I point', 'nameTag'),
       check('Make sounds', 'sound'), check('Sounds for random antics too', 'soloSound'),
       slide('Volume', s().volume, 0, 1, 0.1, percent, async (volume) => { await P.save({ volume }); hear(); }),
       P.button('Hear a sample', () => hear()),

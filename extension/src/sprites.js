@@ -105,6 +105,16 @@
       shy(t) { const p = (t / 1500) % 1; outlined('heart', 58, 32 - p * 14, '#ff7d9c'); },
       dizzy(t) { for (let i = 0; i < 4; i++) { const a = t / 260 + i * Math.PI / 2; outlined('spark', Math.round(41 + Math.cos(a) * 19), Math.round(31 + Math.sin(a) * 5), COLOURS[[1, 0, 3, 2][i]]); } },
       clap(t) { if (Math.floor(t / 140) % 2 === 0) for (const [x, y] of [[29, 58], [53, 58], [34, 52], [48, 52]]) dot(x, y, 2, 2, '#ffd84a'); },
+      juggle() {},
+      magic(t) {
+        dot(59, 52, 4, 15, LINE); dot(60, 53, 2, 13, '#a8744a'); outlined('spark', 60, 47, '#ffd84a');
+        const p = (t - 500) / 1700; if (p < 0 || p > 1) return;
+        for (let i = 0; i < 9; i++) { const a = i * 0.7 + p * 2, r = 5 + p * 19; g.globalAlpha = Math.min(1, 2 - 2 * p); outlined(i % 3 ? 'spark' : 'heart', Math.round(60 + Math.cos(a) * r), Math.round(42 + Math.sin(a) * r), COLOURS[i % 5]); } g.globalAlpha = 1;
+      },
+      spin(t) { for (let i = 0; i < 3; i++) for (let k = 0; k < 9; k++) { const a = t / 110 + i * 2.1 + k * 0.13; g.globalAlpha = (k + 1) / 10; dot(41 + Math.cos(a) * (24 - i * 3), 48 + i * 11 + Math.sin(a) * 4, 2, 2, COLOURS[i + 1]); } g.globalAlpha = 1; },
+      sulk(t) { const y = 12 + Math.round(Math.sin(t / 500)); cloud(32, y, '#8f95b8'); for (let i = 0; i < 3; i++) dot(35 + i * 5, y + 11 + (Math.floor(t / 260 + i) % 3) * 2, 2, 3, '#8f95b8'); },
+      hearts(t) { for (let i = 0; i < 4; i++) { const p = (t / 1900 + i / 4) % 1; g.globalAlpha = Math.min(1, 3 - 3 * p); outlined('heart', [8, 66, 14, 62][i] + Math.round(Math.sin(p * 7 + i) * 3), Math.round(66 - p * 48), COLOURS[[0, 4, 3, 0][i]]); } g.globalAlpha = 1; },
+      bubbles(t) { for (let i = 0; i < 7; i++) { const p = (t / 2300 + i * 0.29) % 1, r = 2 + (i % 3), x = 8 + (i * 31) % 68 + Math.round(Math.sin(p * 6 + i) * 3), y = Math.round(74 - p * 60); g.globalAlpha = 0.45; disc(x, y, r, '#a9e4ff'); g.globalAlpha = 1; for (let a = 0; a < 20; a++) dot(x + Math.cos(a / 3.18) * r, y + Math.sin(a / 3.18) * r, 1, 1, '#5b8fd0'); dot(x - 1, y - 1, 1, 1, '#fff'); } },
       sparkle(t) { for (let i = 0; i < 6; i++) { const p = (t / 900 + i * 0.37) % 1, s = p < 0.25 || p > 0.75 ? 0 : 1, x = 10 + (i * 41) % 64, y = 28 + (i * 23) % 42; for (const [o, c] of [[1, LINE], [0, '#fff3a8']]) { if (o && !s) continue; dot(x - s - o, y - o, 1 + 2 * s + 2 * o, 1 + 2 * o, c); dot(x - o, y - s - o, 1 + 2 * o, 1 + 2 * s + 2 * o, c); } } },
     });
 
@@ -115,6 +125,13 @@
         const p = (t % 500) / 500, y = Math.round(top - 6 - 4 * p * (1 - p) * 15), x = 42 + Math.round(Math.sin(t / 700) * 2), turn = Math.floor(t / 125) % 4;
         disc(x, y, 6, LINE); disc(x, y, 5, '#ff7d5c');
         const [i, j] = [[-1, -1], [1, -1], [1, 1], [-1, 1]][turn]; dot(x - 5, y, 11, 1, '#fff6d8'); dot(x, y - 5, 1, 11, '#fff6d8'); dot(x + i * 2 - 1, y + j * 2 - 1, 2, 2, '#ffffff');
+      },
+      juggle(t, top) {
+        for (let i = 0; i < 3; i++) { const p = (t / 1200 + i / 3) % 1, back = p > 0.5, q = back ? (p - 0.5) * 2 : p * 2, x = Math.round(back ? 58 - q * 32 : 26 + q * 32), y = Math.round(58 - 4 * q * (1 - q) * Math.max(26, 66 - top)); disc(x, y, 4, LINE); disc(x, y, 3, COLOURS[i]); dot(x - 1, y - 2, 2, 1, '#fff'); }
+      },
+      flare(t) {
+        const p = (t - 800) / 1300; if (p < 0 || p > 1) return;
+        for (let i = 0; i < 8; i++) { const q = (p * 2 + i / 8) % 1; g.globalAlpha = Math.min(1, 2 - 2 * q); outlined('spark', Math.round(60 + q * 19), Math.round(55 + Math.sin(i * 2.3) * q * 15), ['#ffd84a', '#ff9d5c', '#ff8fc0', '#b48cff'][i % 4]); } g.globalAlpha = 1;
       },
       snack(t) { if (t > 260 && t < 1600) for (let i = 0; i < 3; i++) { const p = (t / 520 + i / 3) % 1; dot(42 + (i - 1) * (4 + p * 6), 63 + p * 13, 2, 2, i % 2 ? '#dfa35c' : '#b87a3a'); } },
       cup(t) {
@@ -172,7 +189,7 @@
     const inFrame = (x, y, w, h, colour) => dot(LEFT + Math.round(x), TOP + Math.round(y), w, h, colour);
 
     // still: hold one frame, for people who ask for reduced motion.
-    return { width: W, height: H + BELOW, feet: H, draw({ animation, time, facing, frame, text, still, night, cloud: resting, look = {}, sparkle = false }) {
+    return { width: W, height: H + BELOW, feet: H, draw({ animation, time, facing, frame, text, still, night, cloud: resting, look = {}, aura = null }) {
       const { frames, ms, once } = pack.animations[animation];
       const f = frames[frame ?? (still ? (animation === 'flip' ? frames.length - 1 : 0) : once ? Math.min(Math.floor(time / ms), frames.length - 1) : Math.floor(time / ms) % frames.length)];
       g.clearRect(0, 0, W, H + BELOW);
@@ -182,6 +199,7 @@
         for (const [x, dy, w, h] of [[18, 1, 48, 6], [22, -2, 11, 5], [51, -2, 10, 5], [24, 5, 14, 5], [42, 5, 18, 5]]) dot(x - o, y + dy - o, w + 2 * o, h + 2 * o, c);
       }
       if (animation === 'banner') effects.banner(t, text);
+      if (animation === 'spin' && !still && Math.floor(time / ms) % 4 === 3) facing = -facing;
       g.save();
       if (facing < 0) { g.translate(W, 0); g.scale(-1, 1); }
       if (animation === 'flip' && !still) {                 // one turn in the air, in quarter turns so the pixels stay square
@@ -200,7 +218,7 @@
       g.restore();
       const effect = animation === 'signature' || animation === 'startled' ? pack[animation] : animation;
       if (effect !== 'banner') effects[effect]?.(t, text);
-      if (sparkle) effects.sparkle(t);
+      if (aura) effects[aura]?.(t);
     } };
   };
 })();

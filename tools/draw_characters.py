@@ -69,6 +69,14 @@ def tail(f, x, y, lift=0):
     if WHO in ('pip', 'pebble'): return
     if WHO == 'clover': return f.part(oval(x + 9, y + 17 - lift, 4, 3.8), 'body', 'dark')     # cotton ball
     if WHO == 'sunny': return f.part(rows(x + 7, y + 13 - lift, '##....', '####..', '######', '.#####', '..####'), 'body', 'dark')
+    if WHO == 'nova':                                                                    # little wings, and a tail with a golden tip
+        for way in (-1, 1) if f.kind == 0 else (-1,):
+            wx, wy = (24 + way * 9, y + 9) if f.kind == 0 else (x + 15, y + 8)
+            wing = ('......##', '...#####', '.#######', '########', '########', '##.#####', '#..##.##', '...#...#')
+            f.part({(wx + way * (7 - i) + (0 if way > 0 else 0), wy - 4 - lift // 2 + j) for j, l in enumerate(wing) for i, ch in enumerate(l) if ch == '#'}, 'wing', 'wing2')
+        for i in range(9): f.part(oval(x + 10 - 6 * math.sin(i / 8 * 2.2), y + 18 - (10 + lift) * i / 8, 2.5 - i * 0.12, 2.5 - i * 0.12), 'body', 'dark')
+        for i in range(9): f.part(oval(x + 10 - 6 * math.sin(i / 8 * 2.2), y + 18 - (10 + lift) * i / 8, 2.1 - i * 0.12, 2.1 - i * 0.12), 'body', outline=False)
+        return f.part(rows(x + 2, y + 2 - lift, '..#..', '.###.', '#####', '#####', '.###.'), 'horn', 'horn2', off=(0, 1))
     if WHO == 'boba':                                                                    # a finned paddle
         f.part(oval(x + 6, y + 12 - lift, 6.4, 5, 35), 'gill', 'gill2'); f.part(oval(x + 8, y + 14 - lift * 0.7, 5.6, 2.8, 35), 'body', 'dark', outline=False); return
     if WHO == 'maple':                                                                   # big, bushy and striped
@@ -116,6 +124,8 @@ def collar(f, cx, cy, w):
         f.part(oval(cx, cy - 1, w - 2, 1.8), 'collar', 'collar2', off=(0, 1)); f.part(oval(cx, cy + 2, 2.4, 2.4), 'pearl'); f.dots({(cx - 1, cy + 1)}, 'white'); return
     if WHO == 'sunny':                                                                   # sailor bow
         f.part(oval(cx, cy - 1, w - 1, 2.2), 'collar', 'collar2', off=(0, 1)); f.part(rows(cx - 5, cy - 1, '##.......##', '####...####', '###########', '####...####', '##.......##'), 'collar', 'collar2', off=(0, 1)); f.dots(box(cx - 1, cy, 3, 3), 'white'); return
+    if WHO == 'nova':                                                                    # a star on a ribbon
+        f.part(oval(cx, cy - 1, w - 1, 2), 'collar', 'collar2', off=(0, 1)); f.part(rows(cx - 3, cy - 1, '...#...', '..###..', '#######', '.#####.', '.##.##.'), 'horn', 'horn2', off=(0, 1)); return
     pts = set()
     for i, (dx, dy, r) in enumerate(((-w, -1, 3.4), (-w + 5, 2, 4), (0, 3, 4.3), (w - 5, 2, 4), (w, -1, 3.4))):
         pts |= oval(cx + dx, cy + dy, r, r)
@@ -156,6 +166,7 @@ def bare_head(f, cx, cy, eyes='open', mouth='smile', ears=0, turn=0, look=(0, 0)
     if WHO == 'clover': return bunny_head(f, cx, cy, eyes, mouth, ears, turn, look)
     if WHO in ('pebble', 'sunny'): return bird_head(f, cx, cy, eyes, mouth, ears, turn, look)
     if WHO == 'maple': return panda_head(f, cx, cy, eyes, mouth, ears, turn, look)
+    if WHO == 'nova': return dragon_head(f, cx, cy, eyes, mouth, ears, turn, look)
     if WHO == 'boba': return axolotl_head(f, cx, cy, eyes, mouth, ears, turn, look)
     f.part(oval(cx, cy, 12.4, 10.4), 'body', 'dark')
     f.dots(rows(cx - 2, cy - 12, '..#..', '.##..', '.###.', '####.'), 'body')           # tuft
@@ -299,6 +310,21 @@ def axolotl_head(f, cx, cy, eyes, mouth, ears, turn, look):
     else: muzzle(f, x, y - 1, mouth)
 
 
+def dragon_head(f, cx, cy, eyes, mouth, ears, turn, look):
+    up = ears // 2
+    for side in (-1, 1):                                                                 # frilly ears, then stubby horns
+        f.part({(cx + side * (10 + i), cy - 4 - up + j) for j, l in enumerate(('....##', '..####', '######', '#####.', '######', '.###..')) for i, ch in enumerate(l) if ch == '#'}, 'wing', 'wing2')
+        f.part({(cx + side * (4 + i), cy - 14 - up + j) for j, l in enumerate(('...##', '..###', '.###.', '####.', '####.', '####.')) for i, ch in enumerate(l) if ch == '#'}, 'horn', 'horn2')
+    f.part(oval(cx, cy + 0.5, 12.6, 10.2), 'body', 'dark')
+    x, y = cx + turn, cy + 2
+    f.dots(rows(cx - 1, cy - 8, '.#.', '###', '.#.'), 'horn')                             # a star on the brow
+    f.dots(oval(x, y + 5, 6.4, 3.2) & oval(cx, cy + 0.5, 12.4, 10), 'belly')
+    f.dots(box(x - 11, y + 2, 3, 2) | box(x + 9, y + 2, 3, 2), 'blush')
+    eye_pair(f, x, y, eyes, look)
+    f.dots({(x - 2, y + 3), (x + 2, y + 3)}, 'dark')
+    muzzle(f, x, y, mouth)
+
+
 UPRIGHT = {'pip', 'clover', 'pebble', 'sunny'}                                           # always on two feet
 
 
@@ -378,6 +404,14 @@ def asleep(breath):
         for i in range(12): f.part(oval(5 + i * 2.6, 43.4 + math.sin(i / 11 * 3.1) * 0.6, 3.6, 2.9), 'body', outline=True)
         for i in range(12): f.part(oval(5 + i * 2.6, 43.4 + math.sin(i / 11 * 3.1) * 0.6, 3.6, 2.9), 'limb' if i > 10 else 'stripe' if i % 4 > 1 else 'body', outline=False)
         return f
+    if WHO == 'nova':                                                                    # curled round the tail, one wing for a blanket
+        torso(f, oval(20, 38 - breath * 0.5, 15.5, 8 + breath * 0.5))
+        head(f, 31, 34, 'shut', 'none', -2)
+        for i in range(10): f.part(oval(5 + i * 2.2, 44 + math.sin(i / 9 * 3.1) * 0.8, 2.6, 2), 'body', 'dark')
+        for i in range(10): f.part(oval(5 + i * 2.2, 44 + math.sin(i / 9 * 3.1) * 0.8, 2.2, 1.6), 'body', outline=False)
+        f.part(rows(25, 41, '.##..', '####.', '#####', '####.', '.##..'), 'horn', 'horn2', off=(0, 1))
+        f.part(rows(6, 28 - breath, '...####...', '.########.', '##########', '##########', '#########.', '##.###.##.', '#...#...#.'), 'wing', 'wing2')
+        return f
     if WHO == 'boba':                                                                    # flat on the tummy, tail out behind
         f.part(oval(6, 39, 5.4, 4.4, 20), 'gill', 'gill2')
         torso(f, oval(19, 40 - breath * 0.4, 14, 6 + breath * 0.4))
@@ -417,8 +451,8 @@ def laptop(glow):
         f.part(box(14, 35, 21, 10), 'metal', 'metal2', off=(0, 1))
         f.dots(rows(22, 37, *{'thunder': ('..##', '.##.', '####', '.##.', '##..'), 'mochi': ('##.##', '#####', '.###.', '..#..'), 'pip': ('..##', '.###', '###.', '#...'),
                                  'clover': ('.##.##.', '#######', '..#.#..', '#######', '.##.##.'), 'pebble': ('.###..#', '#######', '#######', '.###..#'),
-                                 'maple': ('...#...', '.#.#.#.', '#######', '.#####.', '...#...'), 'boba': ('.##.', '#..#', '#..#', '.##.'), 'sunny': ('.##....', '###....', '.######', '.#####.')}[WHO]),
-               {'thunder': 'bolt', 'mochi': 'blush', 'pip': 'body', 'clover': 'collar', 'pebble': 'screen', 'maple': 'stripe', 'boba': 'body', 'sunny': 'body'}[WHO])
+                                 'maple': ('...#...', '.#.#.#.', '#######', '.#####.', '...#...'), 'boba': ('.##.', '#..#', '#..#', '.##.'), 'nova': ('...#...', '..###..', '#######', '.#####.', '.##.##.'), 'sunny': ('.##....', '###....', '.######', '.#####.')}[WHO]),
+               {'thunder': 'bolt', 'mochi': 'blush', 'pip': 'body', 'clover': 'collar', 'pebble': 'screen', 'maple': 'stripe', 'boba': 'body', 'nova': 'horn', 'sunny': 'body'}[WHO])
         f.part(box(11, 45, 27, 2), 'metal2')
         if glow: f.dots({(12, 33), (36, 33), (24, 33)}, 'screen')
     return draw
@@ -513,6 +547,10 @@ def poses():
         'shy': (600, [front(((-8, -10), (7, -10)), eyes='happy', dx=-1), front(((-8, -10), (7, -10)), eyes='shut', dx=1, bob=1)]),
         'dizzy': (210, [front(((-10, 0), (8, 3)), dx=-2, eyes='dizzy', mouth='o'), front(((-9, 2), (9, 2)), bob=1, eyes='dizzy', mouth='o'), front(((-8, 3), (10, 0)), dx=2, eyes='dizzy', mouth='o'), front(((-9, 2), (9, 2)), bob=1, eyes='dizzy', mouth='o')]),
         'clap': (140, [front(((-3, -6), (3, -6)), eyes='happy', mouth='open'), front(((-10, -8), (10, -8)), bob=-1, eyes='happy', mouth='open', lift=1)]),
+        'juggle': (200, [front(((-15, -2), (14, -6)), look=(-1, -1), dx=-1), front(((-14, -4), (15, -4)), look=(0, -1), mouth='open'), front(((-14, -6), (15, -2)), look=(1, -1), dx=1), front(((-15, -4), (14, -4)), look=(0, -1), mouth='open')]),
+        'magic': (240, [front(((-7, 1), (17, -2)), eyes='shut', mouth='none'), front(((-7, 1), (17, -2)), eyes='shut', mouth='none', bob=1), front(((-13, -12), (17, -3)), bob=-1, eyes='wide', mouth='open', ears=2), front(((-13, -10), (17, -2)), eyes='happy', mouth='open', lift=2), front(((-13, -12), (17, -3)), bob=-1, eyes='happy', mouth='open'), front(((-13, -10), (17, -2)), eyes='happy', mouth='open', lift=2)]),
+        'spin': (105, [front(((-14, -8), (14, -8)), eyes='happy', mouth='open'), side(eyes='happy', mouth='open'), front(((-14, -10), (14, -10)), eyes='happy', mouth='open', bob=-1), side(eyes='happy', mouth='open')]),
+        'sulk': (800, [front(((-3, -1), (3, -1)), bob=2, look=(-1, 1), mouth='none', ears=-3), front(((-3, -1), (3, -1)), bob=2, eyes='shut', mouth='none', ears=-3), front(((-3, -1), (3, -1)), bob=3, look=(1, 1), mouth='none', ears=-3)]),
     }
 
 
@@ -544,6 +582,9 @@ def own_poses():
         watch = lambda x, y, dx=0: front(down, look=(x, y), dx=dx)
         tall = lambda bob: front(((-11, -13), (11, -13)), bob=bob, eyes='happy', mouth='open', ears=2, lift=2)
         return {'signature': (200, [watch(1, -1), watch(0, -1), watch(-1, -1), watch(0, -1, 1), watch(1, -1), watch(0, -1), front(down, eyes='shut', mouth='none', bob=1), front(down, eyes='wide', mouth='o', ears=2), tall(-1), tall(0), tall(-1), tall(0), tall(-1), tall(0)], True)}
+    if WHO == 'nova':
+        breathe = lambda **k: side(dx=1, mouth='open', eyes='shut', **k)
+        return {'signature': (200, [side(look=(0, -1)), side(bob=-1, eyes='shut', mouth='none', ears=2), side(bob=-1, dx=-1, eyes='shut', mouth='none', ears=3), side(bob=-1, dx=-1, eyes='shut', mouth='none', ears=3), breathe(), breathe(dy=1, lift=2), breathe(), breathe(dy=1, lift=2), breathe(), breathe(dy=1, lift=2), side(eyes='wide', mouth='o', ears=2), side(eyes='happy', mouth='open', lift=2), side(eyes='happy', lift=3), side(eyes='happy', mouth='open', lift=2)], True)}
     if WHO == 'boba':
         blow = lambda bob: front(((-6, 2), (6, 2)), bob=bob, eyes='shut', mouth='o', ears=1)
         see = lambda **k: front(((-6, 2), (6, 2)), look=(1, -1), **k)
@@ -567,6 +608,8 @@ CAST = {
              dict(body='ffc9d9', dark='f29dba', belly='ffecf2', blush='ff7fa3', inner='ffb0cc', gill='ea5f92', gill2='c03f73', collar='8f7fe8', collar2='6d5cc4', pearl='5b3a34', cloth='d9d0ff', cloth2='a796ee', cloth3='8674d3')),
     'sunny': (dict(name='Sunny', about='A fluffy duckling who has never walked around a puddle.', gait='walk', signature='puddle', startled='alarm'),
               dict(body='ffe464', dark='f2bd3c', belly='fff5bd', beak='ff9a3c', beak2='dc7220', tongue='e0506e', foot='ff9a3c', foot2='dc7220', blush='ff9f80', collar='5aa9f0', collar2='3a80c8', cloth='bfe0ff', cloth2='84b8f0', cloth3='6296d2')),
+    'nova': (dict(name='Nova', about='A baby dragon who breathes stars instead of fire. Found you after a long flight.', gait='walk', signature='flare', startled='alarm'),
+             dict(body='a98cf0', dark='7f62cc', belly='ffeab5', horn='ffd35c', horn2='e59f34', wing='ff9cc6', wing2='d86c9e', collar='4fb8e8', collar2='3389bd', cloth='c6f4de', cloth2='86d9b4', cloth3='5fb891')),
 }
 BASE = dict(C)
 for WHO, (about, colours) in CAST.items():

@@ -11,6 +11,7 @@
     pebble: [['triangle', 850, 1300, 0.09, 0.9, 0], ['triangle', 1250, 700, 0.17, 0.9, 0.11]],
     maple: [0, 0.07, 0.14, 0.24, 0.31].map((at, i) => ['triangle', 1050 + (i % 2) * 130, 800, 0.06, 0.8, at]),
     boba: [['sine', 280, 820, 0.1, 1, 0], ['sine', 380, 1150, 0.09, 1, 0.13], ['sine', 330, 980, 0.1, 1, 0.27]],
+    nova: [['triangle', 300, 520, 0.12, 0.9, 0], ['triangle', 520, 700, 0.1, 0.9, 0.11], ['hiss', 1400, 600, 0.12, 0.3, 0.2]],
     sunny: [['sawtooth', 430, 300, 0.1, 0.4, 0], ['sawtooth', 450, 290, 0.13, 0.4, 0.16]],
   };
   const NOISES = {
@@ -26,11 +27,14 @@
     bubble: [['sine', 180, 520, 0.85, 0.5, 0.2], ['sine', 900, 1500, 0.05, 1, 2]], splash: [0.53, 0.88, 1.23, 1.58].map((at) => ['hiss', 1800, 500, 0.16, 0.8, at]),
     chime: [1047, 1319, 1568, 2093].map((hz, i) => ['sine', hz, hz, 0.35, 0.5, i * 0.16]), crash: [['hiss', 3000, 1200, 0.16, 0.8, 1.75], ['triangle', 1900, 1500, 0.09, 0.6, 1.75], ['triangle', 2400, 2100, 0.09, 0.5, 1.83]],
     gulp: [['hiss', 900, 2400, 0.1, 0.6, 1.5], ['sine', 420, 160, 0.13, 1, 1.75]], zap: [0, 1, 2].map((i) => ['sawtooth', 1400, 300, 0.07, 0.3, i * 0.13]), yawn: [['triangle', 420, 640, 0.35, 0.5, 0.2], ['triangle', 640, 260, 0.7, 0.5, 0.55]],
+    yum: [['sine', 520, 880, 0.08, 0.9, 0], ['sine', 880, 1040, 0.08, 0.7, 0.07]], ouch: [['square', 220, 110, 0.18, 0.4, 0]],
+    note0: tune([392], 0, 0.28), note1: tune([523], 0, 0.28), note2: tune([659], 0, 0.28), note3: tune([784], 0, 0.28),
+    juggle: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ['sine', 300 + (i % 3) * 90, 480 + (i % 3) * 90, 0.06, 0.7, i * 0.4]), magic: [784, 988, 1175, 1568, 1976].map((hz, i) => ['sine', hz, hz * 1.02, 0.22, 0.6, 0.5 + i * 0.1]), twirl: [0, 1, 2].map((i) => ['hiss', 700, 2200, 0.3, 0.45, i * 0.48]),
     paper: [['hiss', 3200, 1800, 0.09, 0.5, 0], ['hiss', 2600, 3800, 0.09, 0.5, 0.11]], cheer: tune([784, 988, 1175, 1568], 0.08, 0.16),
   };
   // What each activity sounds like. Tricks without a noise use the character's voice.
-  T.ACT_SOUNDS = { wave: 'voice', giggle: 'giggle', peekaboo: 'peek', sing: 'song', ball: 'bounce', snack: 'munch', exercise: 'hopping', sneeze: 'sneeze', flip: 'flip', shy: 'aww', dizzy: 'wobble', clap: 'clap', yawn: 'yawn', eat: 'munch', deliver: 'whoosh',
-    spark: 'zap', cup: 'crash', fly: 'gulp', carrot: 'munch', snow: 'chime', leaf: 'chime', bubble: 'bubble', puddle: 'splash' };
+  T.ACT_SOUNDS = { wave: 'voice', giggle: 'giggle', peekaboo: 'peek', sing: 'song', ball: 'bounce', snack: 'munch', exercise: 'hopping', sneeze: 'sneeze', flip: 'flip', shy: 'aww', dizzy: 'wobble', clap: 'clap', juggle: 'juggle', magic: 'magic', spin: 'twirl', sulk: 'aww', yawn: 'yawn', eat: 'munch', deliver: 'whoosh',
+    spark: 'zap', cup: 'crash', fly: 'gulp', carrot: 'munch', snow: 'chime', leaf: 'chime', bubble: 'bubble', puddle: 'splash', flare: 'magic' };
   T.soundOf = (name, who) => (name === 'voice' ? T.VOICES[who] ?? T.VOICES.thunder : NOISES[name]);
 
   T.createSound = () => {

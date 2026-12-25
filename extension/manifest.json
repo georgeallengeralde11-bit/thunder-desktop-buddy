@@ -80,6 +80,8 @@
         "src/pomodoro.js",
         "src/icons.js",
         "src/ui.js",
+        "src/games.js",
+        "src/play.js",
         "src/text.js",
         "src/reader.js",
         "src/assist.js",

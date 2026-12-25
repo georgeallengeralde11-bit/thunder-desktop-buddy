@@ -11,14 +11,14 @@
     ['walk', 4, 90000, 90000], ['climb', 4, 90000, 90000], ['sit', 2, 6000, 12000],
     ['sniff', 2, 2500, 4000], ['signature', 2, 2800, 2800], ['dance', 1, 3000, 5000], ['coffee', 5, 6000, 9000],
     ['wave', 0.6, 2200, 2200], ['giggle', 0.6, 1800, 2400], ['peekaboo', 0.7, 2300, 2300], ['sing', 0.8, 3900, 5100], ['ball', 1, 4000, 6000], ['snack', 1, 2900, 2900],
-    ['exercise', 0.7, 3240, 4320], ['sneeze', 0.4, 1900, 1900], ['flip', 0.6, 1400, 1400],
+    ['exercise', 0.7, 3240, 4320], ['sneeze', 0.4, 1900, 1900], ['flip', 0.6, 1400, 1400], ['juggle', 0.8, 3600, 4800], ['magic', 0.7, 2600, 2600], ['spin', 0.6, 1900, 1900],
   ];
-  const MOVING = new Set(['walk', 'climb', 'dance', 'exercise', 'flip', 'ball']);
+  const MOVING = new Set(['walk', 'climb', 'dance', 'exercise', 'flip', 'ball', 'juggle', 'spin']);
 
   T.ACTIVITIES = ['idle', 'walk', 'climb', 'sit', 'sniff', 'signature', 'dance', 'yawn', 'sleep', 'stretch',
     'notepad', 'think', 'idea', 'compute', 'banner', 'startled', 'pet', 'eat', 'dangle', 'fall',
     'deliver', 'read', 'celebrate', 'coffee',
-    'wave', 'giggle', 'peekaboo', 'sing', 'ball', 'snack', 'exercise', 'sneeze', 'flip', 'shy', 'dizzy', 'clap'];
+    'wave', 'giggle', 'peekaboo', 'sing', 'ball', 'snack', 'exercise', 'sneeze', 'flip', 'shy', 'dizzy', 'clap', 'juggle', 'magic', 'spin', 'sulk'];
 
   T.createBrain = ({ now = 0, random = Math.random } = {}) => {
     const between = (a, b) => a + (b - a) * random();

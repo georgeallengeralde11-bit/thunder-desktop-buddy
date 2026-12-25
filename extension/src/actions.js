@@ -22,7 +22,7 @@
     A('timer', 'Timer setup', 'clock', 'Focus and break lengths', 'pomodoro break'),
     A('wardrobe', 'Wardrobe', 'star', 'Hats, clothes, glasses and more', 'dress outfit costume wear hat clothes accessories customize'),
     A('photo', 'Photo booth', 'photo', 'Take a picture of your buddy', 'pet photo mode'),
-    A('achievements', 'Achievements', 'star', 'Level, rewards and collection', 'experience xp collectibles'),
+    A('achievements', 'Rewards', 'gift', 'Daily tasks, achievements and presents', 'achievements level experience xp collectibles tasks quests stamps unlock'),
     A('scroll-top', 'Scroll to top', 'up', 'Go to the start of the page', 'scroll to top'),
     A('scroll-bottom', 'Scroll to bottom', 'down', 'Go to the end of the page', 'scroll to bottom'),
     A('show-pet', 'Show pet', 'eye', 'Bring your buddy back', 'show pet'),
@@ -35,18 +35,25 @@
     A('wave', 'Wave', 'hand', 'Say hello', 'trick hello hi'), A('flip', 'Backflip', 'undo', 'One turn in the air', 'trick jump somersault'), A('ball', 'Play ball', 'target', 'Bounce a ball on the head', 'trick juggle game'),
     A('sing', 'Sing', 'music', 'A short tune', 'trick song music'), A('snack', 'Snack', 'cookie', 'Share a biscuit', 'trick feed eat food cookie'), A('exercise', 'Star jumps', 'up', 'Warm up together', 'trick exercise stretch workout'),
     A('peekaboo', 'Peekaboo', 'eye', 'Now you see me', 'trick hide'), A('dance', 'Dance', 'heart', 'A little dance', 'trick party'), A('signature', 'Special', 'star', 'The trick only this buddy can do', 'trick signature'),
+    A('juggle', 'Juggle', 'juggle', 'Three balls at once', 'trick'), A('magic', 'Magic', 'wand', 'Stars out of nowhere', 'trick wand'), A('spin', 'Spin', 'redo', 'Round and round', 'trick twirl'),
+    A('game-catch', 'Catch treats', 'cookie', 'Catch the snacks, leave the socks', 'game play catch the treats'), A('game-hide', 'Hide and seek', 'eye', 'Find your buddy on this page', 'game play'), A('game-copy', 'Copy me', 'music', 'Remember the moves', 'game play memory simon'),
+    A('game-rps', 'Rock paper', 'scissors', 'Rock, paper, scissors. First to three', 'game play rock paper scissors'), A('game-oxo', 'Tic-tac-toe', 'grid', 'Three in a row', 'game play noughts crosses'),
+    A('games-menu', 'Games', 'game', 'Play with your buddy', ''),
     A('tricks-menu', 'Tricks', 'star', 'Things your buddy can do', ''),
     A('menu', 'Quick menu', 'list', 'The main menu', ''),
     A('tools-menu', 'Tools menu', 'target', 'More tools', ''),
-    A('pet-menu', 'Pet menu', 'heart', 'Settings and pet actions', ''),
+    A('pet-menu', 'Pet menu', 'heart', 'Games, tricks and pet actions', ''),
   ];
   T.action = (id) => T.ACTIONS.find((a) => a.id === id);
   T.MENUS = {
     menu: ['screenshot', 'open-notes', 'save-page', 'copy-url', 'toggle-timer', 'open-backpack', 'reading-mode', 'page-outline', 'settings'],
     'tools-menu': ['command-center', 'calculator', 'text-tools', 'qr-code', 'page-info', 'inspect-element', 'tabs', 'timer', 'photo'],
     'tricks-menu': ['wave', 'flip', 'ball', 'sing', 'snack', 'exercise', 'peekaboo', 'dance', 'signature'],
-    'pet-menu': ['settings', 'wardrobe', 'tricks-menu', 'pat', 'show-time', 'come-down', 'achievements', 'hide-here', 'hide-pet'],
+    'games-menu': ['game-catch', 'game-hide', 'game-copy', 'game-rps', 'game-oxo', 'achievements'],
+    'pet-menu': ['games-menu', 'wardrobe', 'tricks-menu', 'pat', 'show-time', 'come-down', 'achievements', 'hide-here', 'hide-pet'],
   };
+  // Earned tricks join the menu once they are unlocked.
+  T.EXTRA_TRICKS = ['juggle', 'magic', 'spin'];
   // Best matches first: the start of a name beats the middle, and a name beats a keyword.
   T.findActions = (query) => {
     const q = query.trim().toLowerCase();

@@ -9,11 +9,31 @@ A pixel art buddy who lives on the pages you visit and keeps your notes. Choose 
 ![The quick menu, the backpack and reading mode](docs/companion-preview.png)
 
 ## Wardrobe
-Right-click your buddy and choose **Wardrobe**. There are hats, clothes, neckwear, glasses and things for the back. Wear one of each at once, and pick a colour for many of them. **Surprise me** puts together an outfit by chance. Some hats are earned in Achievements. An outfit replaces the night pyjamas.
+Right-click your buddy and choose **Wardrobe**. There are hats, clothes, neckwear, glasses and things for the back. Wear one of each at once, and pick a colour for many of them. **Surprise me** puts together an outfit by chance. Some things are earned in Rewards. An outfit replaces the night pyjamas.
 
 ![Twelve outfits on the eight characters](docs/wardrobe-preview.png)
 
 ![Twelve new tricks](docs/tricks-preview.gif)
+
+## Games
+Right-click your buddy and choose **Games**. They play right on the page, which is dimmed meanwhile. Escape stops a game and everything goes back to where it was.
+
+| Game | How to play |
+|---|---|
+| Catch treats | Move with the mouse or the arrow keys. Leave the soggy socks |
+| Hide and seek | Find them three times. They hide behind things on the page |
+| Copy me | Repeat a growing list of moves |
+| Rock, paper, scissors | First to three |
+| Tic-tac-toe | Your buddy makes a silly move now and then |
+
+Now and then your buddy asks to play. Turn that off with **Ask me to play sometimes** in Settings.
+
+![The games, the Rewards screen and new things to wear](docs/games-preview.png)
+
+## Rewards
+- **Daily tasks:** three small ones a day. Each is a stamp, and ten stamps are a present with a surprise inside. Miss a day and you keep all your stamps.
+- **Achievements:** more than 30, some of them secret. Many unlock outfits, tricks, photo backgrounds or hover effects. Levels unlock things too.
+- Somebody new is waiting for you at 20 achievements.
 
 ## Sounds
 Off until you turn on **Make sounds** in Settings. Each character has its own voice, and tricks, menus and landings have their own noises. Random antics stay silent unless you also turn on **Sounds for random antics too**.
@@ -40,7 +60,7 @@ Your notes are safe if you update in place: replace the files inside the folder 
 | Double-click | Takes a screenshot |
 | Triple-click | Copies the page's address |
 | Press and hold | Opens the tools menu |
-| Right-click | Opens the pet menu (Shift + right-click gives Chrome's own) |
+| Right-click | Opens the pet menu, with games, tricks and the wardrobe (Shift + right-click gives Chrome's own) |
 | Shift + click, or Alt+Shift+J | Opens or hides the notepad |
 | Alt + click | Reading mode |
 | Drag and put down gently | Stays there. Near a side he hides and peeks |

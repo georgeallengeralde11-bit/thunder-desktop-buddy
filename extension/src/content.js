@@ -24,11 +24,11 @@
     .hover canvas{filter:var(--rim)} .hover{--rim:drop-shadow(2px 0 #ffd84a) drop-shadow(-2px 0 #ffd84a) drop-shadow(0 2px #ffd84a) drop-shadow(0 -2px #ffd84a)}
     .hover[data-hover=bounce] canvas{animation:jelly .5s ease-out}
     .hover[data-hover=rainbow] canvas{animation:hue 2.4s linear infinite}
-    .hover[data-hover=none],.hover[data-hover=sparkle]{--rim:none}
+    .hover[data-hover=none],.hover[data-hover=sparkle],.hover[data-hover=hearts],.hover[data-hover=bubbles]{--rim:none}
     @keyframes jelly{25%{transform:scale(1.08,.92)}50%{transform:scale(.95,1.07)}75%{transform:scale(1.03,.98)}}
     @keyframes hue{0%,100%{filter:drop-shadow(2px 0 #ff6b81) drop-shadow(-2px 0 #ff6b81) drop-shadow(0 2px #ff6b81) drop-shadow(0 -2px #ff6b81)}25%{filter:drop-shadow(2px 0 #ffd84a) drop-shadow(-2px 0 #ffd84a) drop-shadow(0 2px #ffd84a) drop-shadow(0 -2px #ffd84a)}50%{filter:drop-shadow(2px 0 #55cf86) drop-shadow(-2px 0 #55cf86) drop-shadow(0 2px #55cf86) drop-shadow(0 -2px #55cf86)}75%{filter:drop-shadow(2px 0 #8a8cff) drop-shadow(-2px 0 #8a8cff) drop-shadow(0 2px #8a8cff) drop-shadow(0 -2px #8a8cff)}}
     @media (prefers-reduced-motion:reduce){.hover[data-hover] canvas{animation:none}}
-    .faded button{pointer-events:none}
+    .faded button,.playing button{pointer-events:none}
     .buddy button:active{cursor:grabbing} .buddy button:focus-visible{outline:3px solid #4b57d6}
     .rope{position:absolute;width:4px;margin-left:-2px;background:repeating-linear-gradient(#ffd84a 0 6px,#f2a32c 6px 10px);outline:2px solid #221f3d;display:none}
     iframe{position:absolute;border:0;width:328px;pointer-events:auto;color-scheme:light;background:none}
@@ -53,6 +53,7 @@
   let panel = null, panelReady = false, lastTouch = null;
   const moods = T.createMoods(), sound = T.createSound();
   let hover = 0, hoverSpot = null, shyDone = false, byHand = -1e9, shakes = [], hiddenAt = 0;
+  let gifts = [], home = null;    // what has been earned, and where to go back to after a game
   let drag = null, stroke = { turns: [], from: 0, dir: 0 };
   let focus = null, night = false, unseen = 0, card = null, cardReady = false, planned = false;
   let frame = null, frameReady = false, frameBlocked = false, faded = false, fadeCheck = 0, typedAt = -1e9, movedAway = -1e9, hour = null, hourCheck = 0;
@@ -212,7 +213,14 @@
     if (!host.isConnected) document.documentElement.append(host);
     const now = clock(), dt = Math.min(now - last, 100);
     last = now;
-    checkHour(now); checkField(now); keepFooting(dt);
+    checkHour(now);
+    if (games.on()) {
+      const g = games.frame(now, dt); if (!games.on() || !g) return wake();
+      doing = g.act; since = g.since; lift = g.lift; buddyEl.style.clipPath = g.clip === 'none' ? 'inset(50%)' : g.clip;
+      draw(now, doing); if (ui.bubble()) ui.follow();
+      timer = requestAnimationFrame(step); return;
+    }
+    checkField(now); keepFooting(dt);
 
     const { activity, text } = brain.tick(now);
     if (activity !== doing) {
@@ -235,7 +243,7 @@
     draw(now, activity, text);
     if (ui.bubble() || ui.tag()) ui.follow();
     hovering(now);
-    const smooth = drag || goal || !support || peeking || activity === 'banner' || activity === 'flip' || activity === 'ball';
+    const smooth = drag || goal || !support || peeking || activity === 'banner' || ['flip', 'ball', 'juggle', 'spin', 'magic'].includes(activity);
     timer = smooth ? requestAnimationFrame(step) : -setTimeout(step, 80);
   }
   function draw(now, activity, text) {
@@ -243,11 +251,11 @@
     if (activity === 'climb' && !goal?.rope) animation = support ? 'walk' : 'fall';
     if (animation === 'walk' && pack.gait === 'hop') index = lift ? 1 : 0;
     const dx = pointer.x - body.x, dy = pointer.y - (body.y - HEAD);
-    if ((activity === 'idle' || activity === 'sit') && Math.hypot(dx, dy) < 240) {
+    if ((activity === 'idle' || activity === 'sit') && !games.on() && Math.hypot(dx, dy) < 240) {
       if (Math.abs(dx) > 12) body.facing = Math.sign(dx);
       if (activity === 'idle') { animation = 'look'; index = dy < -40 ? 0 : dy > 30 ? 2 : 1; }
     }
-    sprite.draw({ animation, time: now - since, facing: body.facing, frame: index, night: night && settings.look.nightClothes, still: still(), look: settings.look, sparkle: !!hover && settings.hover === 'sparkle', cloud: support === 'cloud' && !pin?.edge && pin?.y !== 1,
+    sprite.draw({ animation, time: Math.max(0, now - since), facing: body.facing, frame: index, night: night && settings.look.nightClothes, still: still(), look: settings.look, aura: hover && ['sparkle', 'hearts', 'bubbles'].includes(settings.hover) ? settings.hover : null, cloud: support === 'cloud' && !games.on() && !pin?.edge && pin?.y !== 1,
       text: activity === 'read' ? `${Math.max(1, Math.ceil(T.pomodoro.left(focus, Date.now()) / 60000))}M` : text });
     // Whole pixels keep the art crisp.
     const y = Math.round(body.y - lift);
@@ -290,7 +298,7 @@
     shown = want;
     host.style.setProperty('display', want ? 'block' : 'none', 'important');
     if (want) { queueMicrotask(() => { if (shown && unseen && !planned) openCard(); }); last = clock(); send('input'); if (!host.isConnected) document.documentElement.append(host); arrive(); wake(); }
-    else { setHover(false); sound.stop(); endDrag(); planned = false; hideNotepad(); closeCard(); closePanel(); assist.clear(); ui.clear(); gestures.cancel(); ask({ type: 'spot', x: body.x / view().width }); }
+    else { games.stop(true); setHover(false); sound.stop(); endDrag(); planned = false; hideNotepad(); closeCard(); closePanel(); assist.clear(); ui.clear(); gestures.cancel(); ask({ type: 'spot', x: body.x / view().width }); }
   }
   async function loadCharacter() {
     const id = settings.characterId, turn = ++loading;
@@ -328,16 +336,20 @@
     if (r.forced) byHand = clock(); quietAct = r.silent && doing !== r.act;
     send('perform', r); if (!r.silent && !T.ACT_SOUNDS[r.act]) noise(r.mood); wake();
   }
-  const doTrick = (act) => { byHand = clock(); if (doing === act) since = clock(); send('perform', { act, ms: T.TRICKS[act], forced: true }); };
+  const doTrick = (act) => { byHand = clock(); ask({ type: 'award', kind: 'trick' }); if (doing === act) since = clock(); send('perform', { act, ms: T.TRICKS[act], forced: true }); };
   function useSettings(next) {
     const changed = settings && settings.characterId !== next.characterId;
-    settings = next; tune = T.tuning(settings); send('tune', tune); setQuiet(); dress(); ui.setTheme(settings.theme); sound.configure(settings); refresh();
+    settings = next; tuneUp(); setQuiet(); dress(); ui.setTheme(settings.theme); sound.configure(settings); refresh();
     if (changed) loadCharacter().catch(() => {});
   }
+  // Tricks still to be earned are left out of the menu and the random antics.
+  function useGifts(list) { if (!list) return; gifts = list; if (settings) tuneUp(); }
+  const lockedTrick = (id) => T.EXTRA_TRICKS.includes(id) && !gifts.includes(`trick:${id}`);
+  function tuneUp() { tune = T.tuning(settings); for (const id of T.EXTRA_TRICKS) if (lockedTrick(id)) tune.weights[id] = 0; send('tune', tune); }
   async function hello(first) {
     const data = await ask({ type: 'hello' });
     if (!data || stop.signal.aborted) return;
-    active = data.active; useFocus(data.focus); useUnseen(data.unseen);
+    active = data.active; useFocus(data.focus); useUnseen(data.unseen); useGifts(data.gifts);
     if (first) settings = data.settings;
     useSettings(data.settings);
     if (first) {
@@ -464,7 +476,8 @@
   const keep = async (what, done) => { const r = need(await ask({ type: 'save', ...what })); ui.say(r.again ? 'Already in the backpack. Moved to the top.' : done, { buttons: [['Open backpack', () => openPanel('backpack')]] }); feel('saved'); };
   const glide = (top) => scrollTo({ top, behavior: still() ? 'auto' : 'smooth' });
   const ACT = {
-    ...Object.fromEntries(Object.keys(T.TRICKS).map((act) => [act, () => doTrick(act)])),
+    ...Object.fromEntries(Object.keys(T.TRICKS).map((act) => [act, () => { if (lockedTrick(act)) throw new Error('Not learned yet. Look in Rewards to see how.'); doTrick(act); }])),
+    ...Object.fromEntries(Object.keys(T.GAMES).map((id) => [`game-${id}`, () => { if (!shown) throw new Error('Your buddy is hidden here.'); games.start(id); }])), 'games-menu': () => ui.openMenu('games-menu'),
     'tricks-menu': () => ui.openMenu('tricks-menu'), menu: () => ui.openMenu('menu'), 'tools-menu': () => ui.openMenu('tools-menu'), 'pet-menu': () => ui.openMenu('pet-menu'),
     screenshot, 'open-notes': () => toggleNotepad(),
     'save-page': () => keep({ kind: 'page' }, 'Page saved to the backpack.'),
@@ -480,13 +493,15 @@
   };
   for (const [id, view_] of Object.entries({ 'open-backpack': 'backpack', settings: 'settings', 'command-center': 'commands', calculator: 'calculator', 'text-tools': 'text', 'qr-code': 'qr', tabs: 'tabs', timer: 'timer', wardrobe: 'wardrobe', photo: 'photo', achievements: 'achievements' })) ACT[id] = () => { if (!openPanel(view_)) throw new Error('Your buddy is hidden here.'); };
   async function run(id) {
+    if (!id.startsWith('game-')) games.stop(true);
     try { if (!ACT[id]) throw new Error('That is not something I can do yet.'); await ACT[id](); wake(); return true; } catch (e) { ui.say(e.message, { bad: true }); feel('error'); return false; }
   }
   // A cheer, or a question with answers. Says no when something else is going on, so it can wait.
-  function chat({ line, answers, ask: question }, asked) {
-    if (!shown || drag || capturing) return false;
+  function chat({ line, answers, ask: question }, asked, invite) {
+    if (!shown || drag || capturing || games.on()) return false;
     if (asked) closePanel();
     else if (ui.menuOpen() || ui.sheet() || ui.bubble() || panel || card || planned || notepadOpen() || assist.reader.on() || document.fullscreenElement || ['sleep', 'yawn', 'celebrate', 'deliver', 'banner'].includes(doing)) return false;
+    if (invite) { const id = Object.keys(T.GAMES)[Math.floor(Math.random() * 5)]; ui.say(`I am bored! ${T.GAMES[id].label}?`, { ms: 20000, buttons: [['Let us play', () => run(`game-${id}`)], ['Another game', () => run('games-menu')], ['Not now', () => {}]] }); return true; }
     if (!question) { ui.say(line, { ms: 9000 }); return true; }
     ui.say(question, { ms: 30000, buttons: answers.map(([label, reply]) => [label, reply !== 'write' ? () => { ui.say(reply); feel('success'); } : async () => {
       if ((await ask({ type: 'write-answer', question }))?.ok && !notepadOpen()) toggleNotepad();
@@ -495,7 +510,19 @@
   }
   function patted() { byHand = clock(); sound.play('voice'); ask({ type: 'award', kind: 'pet' }); if (moods.touch(clock())) feel('playful'); }
 
-  const ui = T.createUI({ root, host, view, listen, run, anchor: () => ({ x: body.x, y: body.y, half: 40 * size(), tall: 90 * size() }), onMenu: (on) => { if (on) { byHand = clock(); noise('pop'); } send('attend', { on }); wake(); }, onPoint: () => { byHand = clock(); noise('tick'); } });
+  const ui = T.createUI({ root, host, view, listen, run, anchor: () => ({ x: body.x, y: body.y, half: 40 * size(), tall: 90 * size() }), onMenu: (on) => { if (on) { byHand = clock(); noise('pop'); } send('attend', { on }); wake(); }, onPoint: () => { byHand = clock(); noise('tick'); },
+    menuOf: (name) => (name === 'tricks-menu' ? [...T.MENUS[name], ...T.EXTRA_TRICKS.filter((id) => !lockedTrick(id))] : T.MENUS[name]) });
+  // --- Games. While one is on, it moves the buddy; afterwards they go back to where they were ---
+  const games = T.createGames({ root, before: buddyEl, listen, view, body, size, ledges: () => T.scanLedges(document, view()), noise: (name) => { byHand = clock(); noise(name); }, report: (result) => ask({ type: 'award', kind: 'game', ...result }), more: () => run('games-menu'), hops: () => pack.gait === 'hop',
+    onStart() {
+      endDrag(); setHover(false); ui.closeMenu(true); ui.hush(); ui.closeSheet(); hideNotepad(); closePanel(); assist.clear(); gestures.cancel(); if (goal?.rope) leave();
+      home ??= { x: body.x / view().width, y: body.y, on: support }; goal = null; ropeEl.style.display = 'none'; faded = false; buddyEl.classList.remove('faded'); buddyEl.classList.add('playing'); send('input'); wake();
+    },
+    onEnd() {
+      buddyEl.classList.remove('playing'); buddyEl.style.clipPath = '';
+      if (home) { body.x = T.clamp(home.x * view().width, 24, Math.max(24, view().width - 24)); body.y = home.y; support = pin ? 'cloud' : home.on === 'cloud' ? 'floor' : home.on ?? 'floor'; }
+      home = null; goal = null; body.vx = body.vy = 0; doing = 'idle'; since = clock(); send('landed'); send('input'); sound.stop(); wake();
+    } });
   const assist = T.createAssist({ ui, host, view, listen, copyText, ask, keep, still, settings: () => settings, active: () => shown, onAct: () => { feel('success'); wake(); } });
   Object.assign(ACT, { 'page-outline': assist.outline, 'page-info': assist.info, 'inspect-element': assist.inspect, 'reading-mode': assist.reading });
   // Offer the way back to where reading stopped. It never scrolls by itself.
@@ -526,7 +553,7 @@
   listen(document, 'playing', (e) => { if (e.isTrusted && !e.target.muted && e.target.volume > 0 && !(e.target.duration < 10)) feel('music'); }, { capture: true });
   const GONE = 'The internet went away. I am still here.';
   const news = (what, text) => { if (!shown) return; feel(what); if ((!ui.bubble() || ui.bubble().firstChild.textContent === GONE) && !ui.menuOpen()) ui.say(text, { ms: 5000 }); };
-  listen(window, 'offline', () => news('offline', GONE));
+  listen(window, 'offline', () => { news('offline', GONE); if (shown) ask({ type: 'award', kind: 'offline' }); });
   listen(window, 'online', () => news('online', 'We are back online!'));
   for (const type of ['keydown', 'pointerdown', 'wheel']) listen(window, type, (e) => { if (e.isTrusted && shown) send('input'); }, { capture: true });
   listen(window, 'keydown', (e) => { if (e.isTrusted) typedAt = clock(); }, { capture: true });
@@ -566,6 +593,7 @@
     gestures.down(); lastTouch = e.pointerType; ui.name(); byHand = clock();
     drag = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t: clock(), vx: 0, vy: 0, moved: false };
   }, { passive: false });
+  const whirl = () => { feel('dizzy'); ask({ type: 'award', kind: 'dizzy' }); };
   function endDrag() {
     if (!drag) return false;
     const { moved, vx, vy, t } = drag;
@@ -575,11 +603,11 @@
     const whirled = shakes.filter((at) => clock() - at < 2000).length >= 5; shakes = [];
     const fresh = clock() - t < 80;
     const thrown = fresh && Math.hypot(vx, vy) > 0.7;
-    if (settings.putDown === 'stay' && !thrown) { goal = null; putDown(); squash(0.6); noise('land'); if (whirled) feel('dizzy'); wake(); return true; }
+    if (settings.putDown === 'stay' && !thrown) { goal = null; putDown(); squash(0.6); noise('land'); if (whirled) whirl(); wake(); return true; }
     if (settings.putDown === 'stay') ask({ type: 'spot', x: body.x / view().width, pin: null });
     goal = { rope: true };        // lets leave() treat him as off the ground
     leave(fresh ? { vx: T.clamp(vx, -1.4, 1.4), vy: T.clamp(vy, -1.6, 1) } : {});
-    goal = null; if (thrown) noise('whoosh'); if (whirled) feel('dizzy'); wake();
+    goal = null; if (thrown) noise('whoosh'); if (whirled) whirl(); wake();
     return true;
   }
   listen(hit, 'pointerup', (e) => { if (drag && !endDrag()) gestures.up({ shift: e.shiftKey, alt: e.altKey }); });
@@ -624,26 +652,27 @@
       case 'celebrate': reply(shown); if (shown) send('celebrate'); break;
       case 'run': if (!shown && message.action !== 'show-pet') { reply(false); break; } run(message.action).then(reply); return true;
       case 'timer-done':
-        reply(shown); if (!shown) break;
+        reply(shown); if (!shown) break; games.stop(true);
         if (message.worked) { send('celebrate'); sound.play('proud'); } else feel('success');
         ui.say(`${message.title}!`, { ms: 20000, buttons: message.next ? [[`Start ${T.PHASES[message.next.phase].toLowerCase()} (${message.next.minutes} min)`, () => ask({ type: 'timer', to: 'start', ...message.next })], ['Not now', () => {}]] : [] });
         break;
-      case 'news': reply(shown); if (shown) setTimeout(function tell() { if (shown && ui.bubble()) setTimeout(tell, 1500); else if (shown) { ui.say(message.text, { ms: 4500, buttons: [['See rewards', () => openPanel('achievements')]] }); if (!message.calm) feel('milestone'); } }, 3400); break;
-      case 'chat': reply(chat(typeof message.line === 'string' ? { line: message.line } : message.line, message.asked)); break;
+      case 'gifts': useGifts(message.gifts); break;
+      case 'news': reply(shown); useGifts(message.gifts); if (shown) setTimeout(function tell() { if (shown && (ui.bubble() || games.on())) setTimeout(tell, 1500); else if (shown) { ui.say(message.text, { ms: 4500, buttons: [['See rewards', () => openPanel('achievements')]] }); if (!message.calm) feel('milestone'); } }, 3400); break;
+      case 'chat': reply(chat(message.invite ? {} : typeof message.line === 'string' ? { line: message.line } : message.line, message.asked, message.invite)); break;
       case 'panel-ready': panelReady = true; break;
       case 'panel-close': closePanel(); break;
       case 'say': if (shown) ui.say(message.text, { bad: message.bad }); break;
       case 'reminder':
-        reply(shown); unseen = message.unseen;
+        reply(shown); unseen = message.unseen; games.stop(true);
         if (shown && card) closeCard();
         if (shown) { planned = true; send('reminder'); }
         break;
       case 'card-ready': cardReady = true; if (card) Object.assign(card.style, { visibility: 'visible', height: `${Math.min(message.height, view().height - 24)}px` }); break;
       case 'card-empty': unseen = 0; closeCard(); break;
-      case 'open-notepad': openNotepad(); break;
+      case 'open-notepad': games.stop(true); openNotepad(); break;
       case 'settings': useSettings(message.settings); break;
       case 'status': reply({ shown }); break;
-      case 'toggle-notepad': reply(shown); if (shown) toggleNotepad(); break;
+      case 'toggle-notepad': reply(shown); if (shown) { games.stop(true); toggleNotepad(); } break;
       case 'show-time': reply(shown); if (shown) showTime(); break;
       case 'notepad-ready': frameReady = true; break;
       case 'typing': if (notepadOpen()) send('typing'); break;
@@ -659,6 +688,6 @@
     try { chrome.runtime.onMessage.removeListener(onMessage); } catch { /* the old extension is gone */ }
   }
   // Lives in the extension's private world; web pages cannot reach it.
-  T.buddy = { destroy, body, send, look: () => ({ name: pack?.name, lift, doing, shown, support, goal, faded, night, card: !!card && cardReady, notepad: notepadOpen(), pin, menu: ui.menuOpen(), hover: !!hover, tag: ui.tag()?.firstChild.textContent ?? null, says: ui.bubble()?.firstChild.textContent ?? null, sheet: ui.sheet()?.dataset.id ?? null, panel: !!panel && panelReady }), run, root, usePin, assist, ui, ledges: () => T.scanLedges(document, view()) };
+  T.buddy = { destroy, body, send, look: () => ({ game: games.name(), name: pack?.name, lift, doing, shown, support, goal, faded, night, card: !!card && cardReady, notepad: notepadOpen(), pin, menu: ui.menuOpen(), hover: !!hover, tag: ui.tag()?.firstChild.textContent ?? null, says: ui.bubble()?.firstChild.textContent ?? null, sheet: ui.sheet()?.dataset.id ?? null, panel: !!panel && panelReady }), run, root, usePin, assist, ui, games, ledges: () => T.scanLedges(document, view()) };
   hello(true);
 })();

@@ -32,3 +32,7 @@ input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: #4b57d6;
 #more { width: 100%; margin: 6px 0 0; background: #fff; }
 a { display: inline-block; margin-top: 6px; color: #34409f; }
 :focus-visible { outline: 3px solid #4b57d6; outline-offset: 1px; }
+/* Nine friends still fit without scrolling. */
+body:has(.pick:nth-of-type(9)) { width: 292px; }
+fieldset:has(.pick:nth-of-type(9)) { grid-template-columns: repeat(5, 1fr); gap: 5px; }
+fieldset:has(.pick:nth-of-type(9)) .pick { font-size: 12px; letter-spacing: -.2px; }

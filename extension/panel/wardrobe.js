@@ -6,8 +6,7 @@
 
   P.view('wardrobe', { title: 'Wardrobe', back: 'settings', async show(box) {
     const { pack, make } = await P.sprite(), { progress } = await P.local.get('progress');
-    const earned = T.unlocked(progress), locked = (slot, id) => slot === 'hat' && !T.HATS[id].free && !earned.includes(id) && P.settings().look.hat !== id;
-    const pay = Object.fromEntries(T.ACHIEVEMENTS.filter((a) => a.gift).map((a) => [a.gift, a.about]));
+    const locked = (slot, id) => !T.isOpen(progress, slot, id) && P.settings().look[slot] !== id;
     const look = () => P.settings().look, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const mirror = el('canvas', { className: 'mirror', role: 'img' }), big = make(mirror), small = el('canvas'), one = make(small), started = performance.now();
@@ -15,7 +14,10 @@
     const reflect = () => { const t = performance.now() - started; big.draw({ animation: Math.floor(t / 4000) % 2 && !still ? 'idle' : 'sit', time: t, facing: 1, still, look: look() }); };
     const tile = (slot, id) => { one.draw({ animation: 'sit', time: 0, facing: 1, still: true, look: { ...look(), [slot]: id } }); const c = el('canvas', { width: 72, height: 66 }); c.getContext('2d').drawImage(small, -6, -13); return c; };
 
-    const wear = async (change) => { await P.save({ look: { ...look(), ...change } }); reflect(); paint(); };
+    const wear = async (change) => {
+      await P.save({ look: { ...look(), ...change } }); reflect(); paint();
+      const on = T.wearing(look()); P.ask({ type: 'award', kind: 'dress', full: Object.keys(on).every((k) => on[k] !== T.EMPTY[k] && on[k] !== 'bare') });
+    };
     const tabs = el('div', { className: 'line tabs', role: 'group', 'aria-label': 'What to change' }), colours = el('div', { className: 'swatches', role: 'group', 'aria-label': 'Colour' }), picks = el('div', { className: 'picks' });
     function paint() {
       describe();
@@ -26,7 +28,7 @@
       colours.replaceChildren(...(tint ? Object.entries(COLOURS).map(([id, label]) => P.button('', () => wear({ tints: { ...look().tints, [tab]: id } }), { 'aria-label': label, title: label, 'aria-pressed': String((look().tints?.[tab] ?? tint) === id), style: `background:${T.TINTS[id][0]}`, data: { tint: id } })) : []));
       picks.replaceChildren(...Object.entries(items).map(([id, item]) => {
         const shut = locked(tab, id);
-        return P.button([tile(tab, id), item.label, ...(shut ? [el('span', { className: 'soft' }, pay[id])] : [])], () => wear({ [tab]: id }), { 'aria-pressed': String(id === on), disabled: shut, data: { wear: id } });
+        return P.button([tile(tab, id), item.label, ...(shut ? [el('span', { className: 'soft' }, T.howTo(`${tab}:${id}`))] : [])], () => wear({ [tab]: id }), { 'aria-pressed': String(id === on), disabled: shut, data: { wear: id } });
       }));
       // Everything was rebuilt, so put the keyboard back where it was.
       if (again) for (const k of ['tab', 'tint', 'wear']) if (again[k]) box.querySelector(`[data-${k}="${again[k]}"]`)?.focus();

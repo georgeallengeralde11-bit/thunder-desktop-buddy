@@ -104,16 +104,21 @@ const tell = (tabId, message) => chrome.tabs.sendMessage(tabId, message, { frame
 const backpack = Thunder.createBackpack(local), notes = Thunder.createNotesStore(local);
 const PRIVATE = new Set(['shot', 'shot-save', 'shot-remove']);
 const changeSettings = (change) => inTurn(async () => { await local.set({ settings: { ...await getSettings(), ...change } }); });
-const award = (kind) => inTurn(async () => {
-  const { progress, news } = Thunder.award((await local.get('progress')).progress, kind);
+const award = (what) => inTurn(async () => {
+  const { progress, news, gifts, big } = Thunder.award((await local.get('progress')).progress, what);
   await local.set({ progress });
-  if (news.length) showOnPage({ type: 'news', text: news[0], calm: kind === 'focus' });
+  if (news.length) showOnPage({ type: 'news', text: news.slice(0, 2).join(' '), calm: what === 'focus' || !big, gifts: gifts.length ? Thunder.unlocked(progress) : null });
+  return { best: progress.best[what.game] ?? 0 };
 });
+// Progress as it stands today, with today's tasks dealt.
+const today = () => inTurn(async () => { const progress = Thunder.today((await local.get('progress')).progress); await local.set({ progress }); return progress; });
 // Cheers and questions. When the moment is wrong he tries again each minute, and gives up when the next one is due.
 async function sayLine(kind, asked = false) {
   const win = await chrome.windows.getLastFocused(NORMAL).catch(() => null);
   if (!win?.focused) return false;
   const [tab] = await chrome.tabs.query({ active: true, windowId: win.id }), { chat = {} } = await local.get('chat');
+  // Now and then he asks to play instead. That does not use up a question.
+  if (kind === 'question' && !asked && tab && (await getSettings()).invites && Math.random() < 0.2) return await tell(tab.id, { type: 'chat', invite: true }) === true;
   const from = kind === 'question' ? Thunder.QUESTIONS : Thunder.CHEERS, { line, deck } = Thunder.dealLine(chat[kind], from.length);
   if (!tab || await tell(tab.id, { type: 'chat', line: from[line], asked }) !== true) return false;      // not said, so not used up
   await local.set({ chat: { ...chat, [kind]: deck } });
@@ -147,8 +152,8 @@ async function tellActive() {
 const handlers = {
   async hello(_, sender) {
     await locked;
-    const [active, settings, state, focus, { unseen }] = await Promise.all([isActive(sender.tab), getSettings(), getState(), getFocus(), readReminders()]);
-    return { active, settings, spot: state.lastSpot, pin: state.pin ?? null, focus, unseen };
+    const [active, settings, state, focus, { unseen }, { progress }] = await Promise.all([isActive(sender.tab), getSettings(), getState(), getFocus(), readReminders(), local.get('progress')]);
+    return { active, settings, spot: state.lastSpot, pin: state.pin ?? null, focus, unseen, gifts: Thunder.unlocked(progress) };
   },
   'claim-hour': ({ key }) => changeState((s) => s.lastAnnouncedHour !== key && !!(s.lastAnnouncedHour = key)),
   'claim-greeting': ({ key }) => changeState((s) => s.lastGreeting !== key && !!(s.lastGreeting = key)),
@@ -159,7 +164,14 @@ const handlers = {
     const settings = await getSettings(), site = new URL(sender.tab.url).hostname;
     await local.set({ settings: { ...settings, disabledSites: [...new Set([...settings.disabledSites, site])] } });
   }),
-  award: ({ kind }) => award(kind),
+  award: ({ type, ...what }) => award(what),
+  rewards: () => today(),
+  'open-present': () => inTurn(async () => {
+    const { progress, ...got } = Thunder.openPresent((await local.get('progress')).progress);
+    await local.set({ progress });
+    if (got.gift) showOnPage({ type: 'gifts', gifts: Thunder.unlocked(progress) });
+    return got;
+  }),
   // The person asked for a line now. It comes from the same pack, and the timetable stays as it was.
   talk: () => inTurn(async () => ({ ok: await sayLine(Math.random() < 1 / 3 ? 'question' : 'cheer', true) })),
   'write-answer': async ({ question }) => { const note = await notes.create(); await notes.save({ ...note, title: String(question).slice(0, 200) }); await local.set({ openNote: note.id }); return { ok: true }; },

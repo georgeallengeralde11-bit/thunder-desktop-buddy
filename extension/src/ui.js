@@ -42,7 +42,7 @@
     .swatch{display:inline-block;width:13px;height:13px;border:2px solid var(--line);vertical-align:-2px;margin-right:5px}
     @media (prefers-reduced-motion:reduce){.menu,.bubble,.sheet,.menu.bye,.tag,.menu button:hover svg{animation:none}}`;
 
-  T.createUI = ({ root, host, view, listen, anchor, run, onMenu, onPoint = () => {} }) => {
+  T.createUI = ({ root, host, view, listen, anchor, run, onMenu, onPoint = () => {}, menuOf = (name) => T.MENUS[name] }) => {
     const { el, icon, clamp } = T;
     const layer = el('div', { className: 'ui' }), live = el('div', { role: 'status', 'aria-live': 'polite', style: 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)' });
     root.append(el('style', { textContent: CSS }), layer); layer.append(live);
@@ -60,7 +60,7 @@
       const again = menu?.dataset.name === name;
       closeMenu(true);
       if (again) return;
-      const items = T.MENUS[name].map(T.action);
+      const items = menuOf(name).map(T.action);
       back = document.activeElement;
       menu = el('div', { className: 'box menu', role: 'menu', 'aria-label': T.action(name).label, data: { name } }, ...items.map((a, i) =>
         el('button', { role: 'menuitem', tabIndex: i ? -1 : 0, title: a.about, data: { id: a.id }, on: { click: () => { closeMenu(); run(a.id); }, pointerenter: () => onPoint() } }, icon(a.icon, 22), a.label)));
@@ -126,7 +126,7 @@
 
     const dark = matchMedia('(prefers-color-scheme: dark)');
     let theme = 'auto';
-    const paint = () => layer.classList.toggle('dark', theme === 'dark' || (theme === 'auto' && dark.matches));
+    const paint = () => { for (const l of root.querySelectorAll('.ui')) l.classList.toggle('dark', theme === 'dark' || (theme === 'auto' && dark.matches)); };
     listen(dark, 'change', paint);
     return { layer, openMenu, closeMenu, say, hush, follow, openSheet, closeSheet, menuOpen: () => !!menu, sheet: () => sheet, bubble: () => bubble, tag: () => tag, name: name_,
       setTheme(next) { theme = next; paint(); }, clear() { closeMenu(true); hush(); name_(); closeSheet(); } };

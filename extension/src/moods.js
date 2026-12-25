@@ -21,9 +21,9 @@
     online: { mood: 'happy', act: 'clap', ms: 1800, every: 10000, forced: true },
     scroll: { mood: 'surprised', act: 'startled', ms: 900, every: 120000, chance: 0.5 },
   };
-  T.HOVERS = { glow: 'Glow', bounce: 'Glow and bounce', sparkle: 'Sparkles', rainbow: 'Rainbow glow', none: 'Nothing' };
+  T.HOVERS = { glow: 'Glow', bounce: 'Glow and bounce', sparkle: 'Sparkles', rainbow: 'Rainbow glow', hearts: 'Floating hearts', bubbles: 'Bubbles', none: 'Nothing' };
   // How long each trick takes when asked for.
-  T.TRICKS = { wave: 2200, flip: 1400, ball: 5000, sing: 3900, snack: 2900, exercise: 3240, peekaboo: 2300, dance: 3520, signature: 2800, giggle: 2000, sneeze: 1900 };
+  T.TRICKS = { wave: 2200, flip: 1400, ball: 5000, sing: 3900, snack: 2900, exercise: 3240, peekaboo: 2300, dance: 3520, signature: 2800, giggle: 2000, sneeze: 1900, juggle: 4000, magic: 2600, spin: 1900 };
   T.PERSONALITIES = {
     balanced: { label: 'Balanced', about: 'The way your buddy has always been.' },
     playful: { label: 'Playful', about: 'More dancing, tricks and reactions.', rest: 0.6, react: 1.6, weights: { dance: 3, signature: 2.5 }, tricks: 2 },
