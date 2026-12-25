@@ -75,6 +75,9 @@
         "src/pomodoro.js",
         "src/icons.js",
         "src/ui.js",
+        "src/text.js",
+        "src/reader.js",
+        "src/assist.js",
         "src/content.js"
       ],
       "run_at": "document_idle"

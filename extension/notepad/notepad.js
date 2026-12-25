@@ -66,6 +66,19 @@ async function takeRequest() {
   const wanted = await store.get(id);
   return wanted && !wanted.deletedAt ? wanted : null;
 }
+// A note can belong to the page it was written on.
+async function renderPage() {
+  const here = (await tab)?.url ?? '', { url, pageTitle } = note;
+  $('page-link').hidden = !url;
+  if (url) { $('page-link').href = url; $('page-link').textContent = pageTitle || url; }
+  $('page-tie').hidden = !url && !/^https?:/.test(here);
+  $('page-tie').textContent = url ? 'Unlink' : 'Link to this page';
+}
+$('page-tie').onclick = async () => {
+  const t = await tab;
+  if (note.url) { delete note.url; delete note.pageTitle; } else { note.url = t.url; note.pageTitle = t.title; }
+  renderPage(); edited();
+};
 function fill(el, value) {
   if (el.value === value) return;
   const { selectionStart: a, selectionEnd: b } = el;
@@ -74,7 +87,7 @@ function fill(el, value) {
 }
 function show(next) {
   note = structuredClone(next); note.checklist ??= []; lastSaved = note.updatedAt;
-  fill($('title'), note.title); fill($('body'), note.body); renderChecklist(); renderReminders();
+  fill($('title'), note.title); fill($('body'), note.body); renderChecklist(); renderReminders(); renderPage();
 }
 function view(list) {
   $('list-view').hidden = !list; $('note-view').hidden = list;
@@ -84,7 +97,7 @@ async function openNote(next) { await flush(); show(next); view(false); $('body'
 async function openList() { await flush(); $('search').value = ''; view(true); await renderList(); $('search').focus(); }
 async function renderList() {
   const find = $('search').value.trim().toLowerCase(), all = await store.list();
-  const match = all.filter((n) => [n.title, n.body, ...n.checklist.map((c) => c.text)].join('\n').toLowerCase().includes(find));
+  const match = all.filter((n) => [n.title, n.body, n.url, n.pageTitle, ...(n.checklist ?? []).map((c) => c.text)].join('\n').toLowerCase().includes(find));
   $('notes').replaceChildren(...match.map((n) => {
     const li = document.createElement('li'), b = document.createElement('button'), title = document.createElement('strong'), line = document.createElement('span');
     title.textContent = n.title || n.body.trim().split('\n')[0] || 'Untitled';

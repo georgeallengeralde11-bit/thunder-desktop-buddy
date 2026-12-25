@@ -52,3 +52,6 @@ body.card { padding: 8px; height: auto; }
 .card h1 { margin: 0 0 10px; font-size: 17px; line-height: 23px; overflow-wrap: anywhere; }
 .card section div { display: flex; gap: 6px; }
 .card section button:first-child { background: var(--bolt); }
+#page { display: flex; align-items: center; gap: 8px; padding: 4px 0; flex: none; font-size: 13px; line-height: 18px; }
+#page a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #333e9e; }
+#page button { padding: 1px 7px; border-color: var(--rule); background: none; } #page button:hover { background: var(--bolt); border-color: var(--line); }

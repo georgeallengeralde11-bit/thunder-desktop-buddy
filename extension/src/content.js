@@ -256,7 +256,7 @@
     shown = want;
     host.style.setProperty('display', want ? 'block' : 'none', 'important');
     if (want) { queueMicrotask(() => { if (shown && unseen && !planned) openCard(); }); last = clock(); send('input'); if (!host.isConnected) document.documentElement.append(host); arrive(); wake(); }
-    else { endDrag(); planned = false; hideNotepad(); closeCard(); closePanel(); ui.clear(); gestures.cancel(); ask({ type: 'spot', x: body.x / view().width }); }
+    else { endDrag(); planned = false; hideNotepad(); closeCard(); closePanel(); assist.clear(); ui.clear(); gestures.cancel(); ask({ type: 'spot', x: body.x / view().width }); }
   }
   async function loadCharacter() {
     const id = settings.characterId, turn = ++loading;
@@ -281,7 +281,7 @@
     const page = performance.getEntriesByType('navigation')[0];
     if (page?.responseStatus >= 400) feel('error');
     else if (document.readyState !== 'complete') feel('loading'); else feel('curious');
-    greet();
+    greet().then(resume);
   }
   async function greet() {
     const now = new Date(), part = T.partOfDay(now);
@@ -441,6 +441,15 @@
     'come-down': () => { if (support === 'cloud') leave(); else ui.say('Already on the loose!'); }, 'show-time': () => showTime(), pat: () => { send('pet'); patted(); },
   };
   for (const [id, view_] of Object.entries({ 'open-backpack': 'backpack', settings: 'settings', 'command-center': 'commands', calculator: 'calculator', 'text-tools': 'text', 'qr-code': 'qr', tabs: 'tabs', timer: 'timer', photo: 'photo', achievements: 'achievements' })) ACT[id] = () => { if (!openPanel(view_)) throw new Error('Your buddy is hidden here.'); };
+  const assist = T.createAssist({ ui, host, view, listen, copyText, ask, keep, still, settings: () => settings, active: () => shown, onAct: () => { feel('success'); wake(); } });
+  Object.assign(ACT, { 'page-outline': assist.outline, 'page-info': assist.info, 'inspect-element': assist.inspect, 'reading-mode': assist.reading });
+  // Offer the way back to where reading stopped. It never scrolls by itself.
+  async function resume() {
+    if (!settings.rememberScroll || location.hash) return;
+    const far = await ask({ type: 'place' });
+    if (far && scrollY < 200 && shown) ui.say('Pick up where you stopped reading?', { ms: 9000, buttons: [['Take me there', () => glide(far * document.documentElement.scrollHeight)], ['No', () => ask({ type: 'place', far: 0 })]] });
+  }
+  listen(window, 'pagehide', () => { if (shown && settings.rememberScroll) ask({ type: 'place', far: scrollY > 800 ? scrollY / document.documentElement.scrollHeight : 0 }); });
   async function run(id) {
     try { if (!ACT[id]) throw new Error('That is not something I can do yet.'); await ACT[id](); wake(); return true; } catch (e) { ui.say(e.message, { bad: true }); feel('error'); return false; }
   }
@@ -583,11 +592,11 @@
   chrome.runtime.onMessage.addListener(onMessage);
 
   function destroy() {
-    stop.abort(); shown = false; gestures.cancel(); sound.close(); host.remove();
+    stop.abort(); shown = false; gestures.cancel(); assist.stop(); sound.close(); host.remove();
     if (timer > 0) cancelAnimationFrame(timer); else clearTimeout(-timer);
     try { chrome.runtime.onMessage.removeListener(onMessage); } catch { /* the old extension is gone */ }
   }
   // Lives in the extension's private world; web pages cannot reach it.
-  T.buddy = { destroy, body, send, look: () => ({ name: pack?.name, lift, doing, shown, support, goal, faded, night, card: !!card && cardReady, notepad: notepadOpen(), pin, menu: ui.menuOpen(), says: ui.bubble()?.firstChild.textContent ?? null, sheet: ui.sheet()?.dataset.id ?? null, panel: !!panel && panelReady }), run, root, usePin, ledges: () => T.scanLedges(document, view()) };
+  T.buddy = { destroy, body, send, look: () => ({ name: pack?.name, lift, doing, shown, support, goal, faded, night, card: !!card && cardReady, notepad: notepadOpen(), pin, menu: ui.menuOpen(), says: ui.bubble()?.firstChild.textContent ?? null, sheet: ui.sheet()?.dataset.id ?? null, panel: !!panel && panelReady }), run, root, usePin, assist, ledges: () => T.scanLedges(document, view()) };
   hello(true);
 })();

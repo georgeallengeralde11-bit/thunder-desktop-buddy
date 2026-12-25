@@ -101,7 +101,7 @@ async function isActive(tab) {
   return now.active && now.windowId === win.id;
 }
 const tell = (tabId, message) => chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(() => null);
-const backpack = Thunder.createBackpack(local);
+const backpack = Thunder.createBackpack(local), notes = Thunder.createNotesStore(local);
 const PRIVATE = new Set(['shot', 'shot-save', 'shot-remove']);
 const changeSettings = (change) => inTurn(async () => { await local.set({ settings: { ...await getSettings(), ...change } }); });
 const award = (kind) => inTurn(async () => {
@@ -161,6 +161,25 @@ const handlers = {
     award('screenshot');
     return { ok: true, id: item.id, preview: shotPreview };
   },
+  // Goes to the note already linked to this page, or a new one.
+  'add-note': async ({ text }, sender) => {
+    const { url, title } = sender.tab, words = String(text).slice(0, 20000), old = (await notes.list()).find((n) => n.url === url);
+    const note = old ?? { ...await notes.create(), title: title?.slice(0, 200) ?? '', url, pageTitle: title };
+    await notes.save({ ...note, body: [note.body, words].filter(Boolean).join('\n\n') });
+    award('note');
+    return { ok: true, added: !!old };
+  },
+  // Opened only when the person presses a button that names the website.
+  'look-up': ({ kind, text, lang }) => chrome.tabs.create({ url: kind === 'define' ? `https://en.wiktionary.org/wiki/${encodeURIComponent(text.toLowerCase())}`
+    : `https://translate.google.com/?sl=auto&tl=${encodeURIComponent((lang ?? 'en').slice(0, 2))}&op=translate&text=${encodeURIComponent(text.slice(0, 4000))}` }).then(() => true),
+  // Where reading stopped, for the last 60 pages. Only used when switched on in settings.
+  place: ({ far }, sender) => inTurn(async () => {
+    if (!(await getSettings()).rememberScroll) return 0;
+    const { places = {} } = await local.get('places'), url = sender.tab.url.split('#')[0];
+    if (far === undefined) return places[url]?.far ?? 0;
+    delete places[url]; if (far > 0 && far < 1) places[url] = { far, at: Date.now() };
+    await local.set({ places: Object.fromEntries(Object.entries(places).sort((a, b) => b[1].at - a[1].at).slice(0, 60)) });
+  }),
   shot: async ({ id }) => {
     const [blob, item] = await Promise.all([Thunder.shots.get(id), local.get(`item:${id}`)]);
     return blob && item[`item:${id}`] ? { ok: true, data: await Thunder.toDataUrl(blob), item: item[`item:${id}`] } : { ok: false };

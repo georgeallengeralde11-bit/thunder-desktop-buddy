@@ -32,6 +32,9 @@
     .sheet .in{overflow:auto;padding:0 13px 12px;overscroll-behavior:contain}
     .sheet a,.row{display:block;width:100%;padding:5px 6px;text-align:left;overflow-wrap:anywhere;cursor:pointer;border-left:4px solid transparent;color:inherit;text-decoration:none}
     .row:hover{background:var(--card)} .row.here{border-left-color:var(--ring);background:var(--card);font-weight:700}
+    .bar{display:flex;padding:4px;animation:pop .12s ease-out;transform-origin:50% 100%;max-width:calc(100vw - 16px);flex-wrap:wrap} .bar button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 8px 4px;font-size:11px;line-height:14px} .bar button:hover{background:var(--hot)}
+    .chip{pointer-events:none;display:flex;gap:6px;align-items:center;padding:3px 8px;font-size:12px;max-width:320px;overflow-wrap:anywhere}
+    .progress{position:absolute;left:0;top:0;width:100%;height:4px;pointer-events:none;transition:opacity .4s;background:rgba(34,31,61,.18)} .progress i{display:block;height:100%;background:#4b57d6;transform-origin:0 50%}
     dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:5px 12px} dt{color:var(--soft)} dd{margin:0;overflow-wrap:anywhere;font-weight:700}
     .swatch{display:inline-block;width:13px;height:13px;border:2px solid var(--line);vertical-align:-2px;margin-right:5px}
     @media (prefers-reduced-motion:reduce){.menu,.bubble,.sheet,.menu.bye{animation:none}}`;

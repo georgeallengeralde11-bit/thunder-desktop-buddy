@@ -6,7 +6,7 @@
     const s = () => P.settings();
     const pick = (label, value, options, save) => el('label', { className: 'set' }, label, el('select', { 'aria-label': label, on: { change: P.try((e) => save(e.target.value)) } },
       ...Object.entries(options).map(([v, text]) => el('option', { value: v, selected: v === String(value) }, text))));
-    const check = (label, key) => el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: s()[key], data: { key }, on: { change: P.try((e) => P.save({ [key]: e.target.checked })) } }), label);
+    const check = (label, key) => el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: s()[key], data: { key }, on: { change: P.try(async (e) => { await P.save({ [key]: e.target.checked }); if (key === 'rememberScroll' && !e.target.checked) await P.local.remove('places'); }) } }), label);
     const slide = (label, value, min, max, step, show, save) => {
       const out = el('span', { className: 'soft' }, show(value));
       return el('label', { className: 'set' }, el('span', {}, label, ' ', out), el('input', { type: 'range', 'aria-label': label, min, max, step, value, on: { input: (e) => { out.textContent = show(+e.target.value); }, change: P.try((e) => save(+e.target.value)) } }));

@@ -240,7 +240,7 @@ await check('no character on the page: a system notification instead', async () 
 await check('deleted notes stay silent, and undo brings the reminder back', async () => {
   const [page, t] = await fresh(); const pad = await remind(page, t, '@in 1h bins'); const mine = async () => (await reminders()).find((r) => r.text === 'bins');
   await pad.locator('#delete').click(); await wait(300); await soon(50); await wait(1000); assert.ok(!(await mine()).deliveredAt);
-  await pad.locator('#undo').click(); await cardOf(page, t); assert.ok((await mine()).deliveredAt);
+  await pad.locator('#undo').click(); await cardOf(page, t); for (let i = 0; i < 30 && !(await mine()).deliveredAt; i++) await wait(100); assert.ok((await mine()).deliveredAt);
 });
 await check('leaving the tab in the middle of the throw does not lose the card', async () => {
   const [page, t] = await fresh(); await remind(page, t, '@in 1h passport'); await soon(50); await t.until((l) => l.doing === 'deliver');

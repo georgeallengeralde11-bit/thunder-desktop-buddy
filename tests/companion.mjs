@@ -1,8 +1,8 @@
 // The companion features: gestures, menus, backpack, tools and page help.
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { URL_, ctx, sw, extId, wait, fresh, shot, center, stored, check, openPad, set, plan, finish } from './harness.mjs';
-plan(12);
+import { URL_, ctx, sw, extId, wait, fresh, notepad, shot, center, stored, check, openPad, set, plan, finish } from './harness.mjs';
+plan(18);
 
 const panel = async (page) => {
   for (let i = 0; i < 60; i++) { const f = page.frames().find((x) => x.url().includes('panel.html')); if (f && await f.locator('body[data-ready]').count().catch(() => 0)) return f; await wait(100); }
@@ -106,5 +106,46 @@ await check('first look at a page: curious; an error page: surprised; a greeting
   await set({ greetings: true, frequency: 'lively', personality: 'playful' }); await sw.evaluate(async () => { const { state } = await chrome.storage.local.get('state'); delete state.lastGreeting; await chrome.storage.local.set({ state }); });
   const [page, t] = await fresh('/missing'); await t.until((l) => l.doing === 'startled', 2500, 'surprised'); 
   const l = await t.look(); assert.ok(l.says, 'greeting'); await shot(page, 'greeting'); await page.reload(); await t.until((l) => l.shown); await wait(600); assert.equal((await t.look()).says, null);
+});
+// --- Phase 2: backpack and tools ---
+const own = async (view) => { const p = await ctx.newPage(); await p.setViewportSize({ width: 430, height: 620 }); await p.goto(`chrome-extension://${extId}/panel/panel.html#${view}`); await p.locator('body[data-ready]').waitFor(); return p; };
+const clearItems = () => sw.evaluate(async () => chrome.storage.local.remove(Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith('item:') || k === 'collections')));
+await check('backpack: save, search, sort into collections, edit, delete, survive a reload', async () => {
+  await clearItems(); const [page, t] = await fresh('/?save'); await t('Thunder.buddy.run("save-page")'); await t.until((l) => l.says === 'Page saved to the backpack.');
+  await t('Thunder.buddy.run("save-page")'); await t.until((l) => l.says?.startsWith('Already')); await t('Thunder.buddy.run("screenshot")'); await t.until((l) => l.says?.startsWith('Screenshot'));
+  await t('Thunder.buddy.run("open-backpack")'); const p = await panel(page); await p.locator('.items > li').nth(1).waitFor(); assert.equal(await p.locator('.items > li').count(), 2);
+  await p.getByRole('button', { name: 'New collection' }).click(); await p.getByLabel('Collection name').fill('Recipes'); await page.keyboard.press('Enter'); await p.getByText('Made "Recipes".').waitFor();
+  const row = p.locator('li[data-kind=page]'); await row.getByLabel('Collection', { exact: true }).selectOption({ label: 'Recipes' }); await p.getByLabel('Show collection').selectOption({ label: 'Recipes' }); await p.waitForFunction(() => document.querySelectorAll('.items > li').length === 1);
+  await row.getByLabel('Add a note').click(); await p.getByLabel('Note about this page').fill('Read on the train'); await p.getByText('Done').click(); await p.getByText('Read on the train').waitFor(); await row.getByText('Mark read').click(); await p.getByText('Read ✓').waitFor();
+  await p.getByLabel('Show collection').selectOption(''); await p.getByLabel('Search the backpack').fill('train'); await p.waitForFunction(() => document.querySelectorAll('.items > li').length === 1); await p.getByLabel('Search the backpack').fill(''); await p.waitForFunction(() => document.querySelectorAll('.items > li').length === 2); await wait(200); await shot(page, 'backpack');
+  const pic = p.locator('li[data-kind=shot]'), id = await pic.getAttribute('data-id'); await pic.getByRole('button', { name: /^Delete/ }).click(); await pic.getByText('Sure?').click(); await p.waitForFunction(() => document.querySelectorAll('.items > li').length === 1);
+  assert.equal(await sw.evaluate((i) => Thunder.shots.get(i), id), undefined, 'the picture is gone too');
+  await page.reload(); await t.until((l) => l.shown); await t('Thunder.buddy.run("open-backpack")'); await (await panel(page)).getByText('Read on the train').waitFor(); assert.equal((await items()).length, 1);
+});
+await check('text kept by hand: add, edit, copy, empty states', async () => {
+  await clearItems(); const p = await own('backpack'); await p.getByRole('button', { name: 'Links' }).click(); await p.getByText('No links yet').waitFor(); await p.getByRole('button', { name: 'Text', exact: true }).click();
+  await p.getByLabel('New text').fill('Kind regards'); await p.getByText('Keep text').click(); const li = p.locator('li[data-kind=snippet]'); await li.getByRole('button', { name: 'Edit' }).click(); await p.getByLabel('Text', { exact: true }).last().fill('Kindest regards'); await p.getByText('Done').click(); await li.locator('.clip').getByText('Kindest regards').waitFor();
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write']); await li.getByRole('button', { name: 'Copy' }).click(); await p.getByText('Copied.').waitFor(); assert.equal(await p.evaluate(() => navigator.clipboard.readText()), 'Kindest regards'); await shot(p, 'snippets'); await p.close();
+});
+await check('a note can be linked to its page and is found in the backpack', async () => {
+  const [page, t] = await fresh('/?noted'); await openPad(page, t); const pad = await notepad(page); await pad.locator('#new').click(); await pad.locator('#title').fill('About this page'); await pad.locator('#page-tie').click(); await pad.locator('#page-link').waitFor(); await wait(600); await shot(page, 'note-page');
+  const p = await own('backpack'); await p.getByRole('button', { name: 'Notes' }).click(); await p.getByLabel('Search the backpack').fill('noted'); await p.waitForFunction(() => document.querySelectorAll('.items > li').length === 1); await p.locator('li').getByText('About this page').waitFor(); await p.getByLabel('Open its page').waitFor(); await p.close();
+});
+await check('calculator, text tools and QR code', async () => {
+  const p = await own('calculator'); await p.keyboard.type('12*3+4'); await p.keyboard.press('Enter'); assert.equal(await p.getByLabel('Sum').inputValue(), '40'); for (const k of ['÷', '8']) await p.locator('.keys').getByText(k, { exact: true }).click(); assert.equal(await p.locator('.big').textContent(), '5'); await shot(p, 'calculator');
+  await p.goto(`chrome-extension://${extId}/panel/panel.html#text`); await p.getByLabel('Text', { exact: true }).fill('hello   big world'); await p.getByText('3 words').waitFor(); await p.getByText('Tidy spaces').click(); await p.getByText('UPPERCASE').click(); assert.equal(await p.getByLabel('Text', { exact: true }).inputValue(), 'HELLO BIG WORLD'); await shot(p, 'text-tools'); await p.close();
+  const [page, t] = await fresh('/?qr'); await t('Thunder.buddy.run("qr-code")'); const q = await panel(page); await wait(200); assert.equal(await q.getByLabel('Address or text').inputValue(), `${URL_}/?qr`); await shot(page, 'qr');
+});
+await check('timer: start, pause, resume after a new page, skip to a break, finish, reset', async () => {
+  const [page, t] = await fresh(); await t('Thunder.buddy.run("timer")'); const p = await panel(page); await p.getByText('Start focus').click(); await p.getByText('Focus 1').waitFor(); await t.until((l) => l.doing === 'read'); await wait(1900); assert.match(await p.locator('.big').textContent(), /^24:5\d$/); await shot(page, 'timer');
+  await p.getByText('Pause').click(); await p.getByText('paused').waitFor(); const left = (await stored()).focus.pausedLeft; await t.until((l) => l.doing !== 'read'); await page.goto(`${URL_}/?later`); await t.until((l) => l.shown); assert.equal((await stored()).focus.pausedLeft, left); assert.deepEqual(await sw.evaluate(() => chrome.alarms.get('focus').then((a) => a ?? null)), null);
+  await t('Thunder.buddy.run("toggle-timer")'); await t.until((l) => l.doing === 'read'); assert.ok(await sw.evaluate(() => chrome.alarms.get('focus')));
+  await t('Thunder.buddy.run("timer")'); const q = await panel(page); await q.getByText('Skip').click(); await q.locator('p[role=status]').getByText('Short break').waitFor(); await q.locator('#close').click();
+  await sw.evaluate(async () => { const { focus } = await chrome.storage.local.get('focus'); focus.endsAt = Date.now() - 10; await chrome.storage.local.set({ focus }); await checkFocus(); }); await t.until((l) => l.says === 'Break is over!'); await press(page, t, '.bubble button'); await t.until((l) => l.doing === 'read'); assert.equal((await stored()).focus.round, 2);
+  await sw.evaluate(() => handlers.timer({ to: 'reset' })); await t.until((l) => l.doing !== 'read'); assert.ok(!(await stored()).focus);
+});
+await check('screenshots leave the panel and pet out, and wait for a preview when asked', async () => {
+  await set({ shotPreview: true }); const before = (await downloads()).length; const [page, t] = await fresh(); await t('Thunder.buddy.run("command-center")'); const p = await panel(page); await page.keyboard.type('screenshot'); await page.keyboard.press('Enter'); await p.locator('canvas.shot').waitFor(); await wait(200);
+  assert.equal((await downloads()).length, before); const dark = await p.locator('canvas.shot').evaluate((c) => { const d = c.getContext('2d').getImageData(c.width - 100, 14, 60, 60).data; return Math.min(...d.filter((_, i) => i % 4 === 0)); }); assert.ok(dark > 200, 'panel is in the picture');
 });
 await finish();
