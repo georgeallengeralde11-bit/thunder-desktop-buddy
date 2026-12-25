@@ -7,6 +7,7 @@
     A('screenshot-page', 'Whole page', 'tall', 'A screenshot from the top of the page to the bottom', 'full page screenshot capture scrolling long'),
     A('screenshot-area', 'Part of page', 'crop', 'Draw a box and take a picture of that', 'screenshot area region crop selection capture'),
     A('open-notes', 'Notes', 'note', 'Open or hide the notepad', 'open notes write'),
+    A('schedule-task', 'Schedule a task', 'clock', 'Give something a time, and an egg starts to grow', 'schedule task reminder deadline due egg little one'),
     A('save-page', 'Save page', 'save', 'Put this page in the backpack', 'reading list bookmark'),
     A('copy-url', 'Copy URL', 'link', 'Copy this page\'s address', 'copy url address link'),
     A('toggle-timer', 'Focus timer', 'clock', 'Start, pause or resume a focus session', 'start timer pomodoro'),

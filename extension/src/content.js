@@ -36,6 +36,7 @@
     .panel{width:400px;top:12px;right:12px;box-shadow:0 10px 24px rgba(20,16,50,.28)}
     .plane{position:absolute;left:0;top:0;width:51px;height:39px;display:none}
     .card{width:316px;height:150px}
+    ${T.LITTLE_CSS}
   </style><canvas class="plane"></canvas><div class="rope"></div><div class="buddy"><canvas></canvas><button tabindex="-1" ></button></div>`;
   const buddyEl = root.querySelector('.buddy'), canvas = buddyEl.querySelector('canvas'), planeEl = root.querySelector('.plane');
   T.drawPlane(planeEl);
@@ -182,6 +183,7 @@
     while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
     const editable = el && el !== host && (el.isContentEditable || el.matches?.('textarea,input:not([type=button],[type=submit],[type=checkbox],[type=radio],[type=range])'));
     const f = editable && el.getBoundingClientRect();
+    littles.avoid(f);
     const over = !!f && !drag && body.x + 44 > f.left && body.x - 44 < f.right && body.y > f.top && body.y - 100 < f.bottom;
     // Many sites focus a search box on load, so move only for real typing.
     if (over && now - typedAt < 1500 && now - movedAway > 5000 && support && support !== 'cloud' && !still() && doing !== 'notepad' && doing !== 'think') {
@@ -300,9 +302,9 @@
       && document.visibilityState === 'visible' && !document.fullscreenElement;
     if (want === shown) return;
     shown = want;
-    host.style.setProperty('display', want ? 'block' : 'none', 'important');
+    host.style.setProperty('display', want ? 'block' : 'none', 'important'); showLittles();
     if (want) { queueMicrotask(() => { if (shown && unseen && !planned) openCard(); }); last = clock(); send('input'); if (!host.isConnected) document.documentElement.append(host); arrive(); wake(); }
-    else { games.stop(true); setHover(false); sound.stop(); endDrag(); planned = false; hideNotepad(); closeCard(); closePanel(); assist.clear(); ui.clear(); gestures.cancel(); ask({ type: 'spot', x: body.x / view().width }); }
+    else { games.stop(true); setHover(false); sound.stop(); endDrag(); planned = false; hideNotepad(); closeCard(); closeTask(); closePanel(); assist.clear(); ui.clear(); gestures.cancel(); ask({ type: 'spot', x: body.x / view().width }); }
   }
   async function loadCharacter() {
     const id = settings.characterId, turn = ++loading;
@@ -318,7 +320,7 @@
     const s = size(), k = SCALE * s;
     Object.assign(canvas.style, { width: `${sprite.width * k}px`, height: `${sprite.height * k}px`, left: `${-sprite.width * k / 2}px`, top: `${-sprite.feet * k}px`, transformOrigin: `50% ${sprite.feet / sprite.height * 100}%`, opacity: settings.look.opacity });
     Object.assign(hit.style, { left: `${-36 * s}px`, top: `${-84 * s}px`, width: `${72 * s}px`, height: `${84 * s}px` });
-    T.ROOM_ABOVE = 142 * s; ledgesStale = true;
+    T.ROOM_ABOVE = 142 * s; ledgesStale = true; littles.resize();
   }
   // A new page, or back from another tab.
   function arrive() {
@@ -348,7 +350,7 @@
   const doTrick = (act) => { byHand = clock(); ask({ type: 'award', kind: 'trick' }); if (doing === act) since = clock(); send('perform', { act, ms: T.TRICKS[act], forced: true }); };
   function useSettings(next) {
     const changed = settings && settings.characterId !== next.characterId;
-    settings = next; tuneUp(); setQuiet(); dress(); ui.setTheme(settings.theme); sound.configure(settings); refresh();
+    settings = next; tuneUp(); setQuiet(); dress(); ui.setTheme(settings.theme); sound.configure(settings); refresh(); showLittles();
     if (changed) loadCharacter().catch(() => {});
   }
   // Tricks still to be earned are left out of the menu and the random antics.
@@ -359,7 +361,7 @@
     const data = await ask({ type: 'hello' });
     if (!data || stop.signal.aborted) return;
     active = data.active; useFocus(data.focus); useUnseen(data.unseen); useGifts(data.gifts);
-    if (first) settings = data.settings;
+    if (first) settings = data.settings; littles.use(data.littles);
     useSettings(data.settings);
     if (first) {
       body.x = T.clamp((data.spot ?? 0.8) * view().width, 40, Math.max(40, view().width - 40));
@@ -405,16 +407,38 @@
   }
   function closeCard() { card?.remove(); card = null; }
 
+  // --- Scheduled tasks: a little one for each, and a card with the words, in a protected frame like the reminders ---
+  let taskCard = null, taskReady = false;
+  function openTask(id, spot) {
+    closeTask();
+    if (!shown) return;
+    const blocked = () => ask({ type: 'task-blocked', id, clicked: !!spot });
+    if (frameBlocked) return void blocked();
+    const { width, height } = view(), w = Math.min(316, width - 16), mine = taskCard = document.createElement('iframe'); taskReady = false;
+    mine.className = 'card'; mine.title = 'Scheduled task'; mine.src = chrome.runtime.getURL(`notepad/task.html#${id}`);
+    const top = cardSpot(), under = card ? card.getBoundingClientRect().bottom + 8 : top.y;
+    Object.assign(mine.style, { width: `${w}px`, visibility: 'hidden', ...(spot ? { left: `${T.clamp(spot.x - w / 2, 8, Math.max(8, width - w - 8))}px`, bottom: `${Math.min(spot.y + 14, height - 170)}px` } : { left: `${top.x}px`, top: `${under}px` }) });
+    mine.addEventListener('load', () => setTimeout(() => { if (taskCard === mine && !taskReady) { closeTask(); blocked(); } }, 900));
+    root.append(mine); if (spot) mine.focus();
+  }
+  function closeTask() { taskCard?.remove(); taskCard = null; }
+  function taskAlert({ id, minutes, list }) {
+    games.stop(true); littles.use(list); send('perform', { act: 'wave', ms: 2200, forced: true }); sound.play('chime'); wake();
+    const who = littles.where(id) ? 'Your little one is calling! ' : '';
+    ui.say(minutes ? `${who}${minutes === 1 ? 'One minute' : `${minutes} minutes`} left for a task.` : 'Time is up for a task! Is it finished?', { ms: 15000 });
+    openTask(id);
+  }
+
   // --- Notepad ---
   const label = () => { hit.setAttribute('aria-label', `${pack.name}: open menu`); if (frame) frame.title = `${pack.name}'s notepad`; };
   const notepadOpen = () => !!frame && !frame.hidden;
   function placeNotepad() {
-    const { width, height } = view(), w = 328, h = Math.min(440, height - 16);
+    const { width, height } = view(), w = 328, h = Math.min(520, height - 16);
     const right = body.x + 56, x = right + w < width ? right : body.x - 56 - w;
     Object.assign(frame.style, { height: `${h}px`, left: `${T.clamp(x, 8, Math.max(8, width - w - 8))}px`, top: `${T.clamp(body.y - h, 8, Math.max(8, height - h - 8))}px` });
   }
   function openNotepad() {
-    if (!shown || notepadOpen()) return;
+    closeTask(); if (!shown || notepadOpen()) return;
     if (frameBlocked) return ask({ type: 'open-window' });
     if (!frame) {
       frame = document.createElement('iframe');
@@ -504,7 +528,7 @@
     ...Object.fromEntries(Object.keys(T.TRICKS).map((act) => [act, () => { if (lockedTrick(act)) throw new Error('Not learned yet. Look in Rewards to see how.'); doTrick(act); }])),
     ...Object.fromEntries(Object.keys(T.GAMES).map((id) => [`game-${id}`, () => { if (!shown) throw new Error('Your buddy is hidden here.'); games.start(id); }])), 'games-menu': () => ui.openMenu('games-menu'),
     'tricks-menu': () => ui.openMenu('tricks-menu'), menu: () => ui.openMenu('menu'), 'tools-menu': () => ui.openMenu('tools-menu'), 'pet-menu': () => ui.openMenu('pet-menu'),
-    screenshot: () => screenshot(), 'screenshot-page': wholePage, 'screenshot-area': someOfPage, 'open-notes': () => toggleNotepad(),
+    screenshot: () => screenshot(), 'screenshot-page': wholePage, 'screenshot-area': someOfPage, 'open-notes': () => toggleNotepad(), 'schedule-task': () => { if (!shown) throw new Error('Your buddy is hidden here.'); openNotepad(); return ask({ type: 'want-task' }); },
     'save-page': () => keep({ kind: 'page' }, 'Page saved to the backpack.'),
     'copy-url': async () => { await copyText(location.href); ui.say('Page address copied.'); feel('success'); },
     'toggle-timer': async () => {
@@ -525,7 +549,7 @@
   function chat({ line, answers, ask: question }, asked, invite) {
     if (!shown || drag || capturing || games.on()) return false;
     if (asked) closePanel();
-    else if (ui.menuOpen() || ui.sheet() || ui.bubble() || panel || card || planned || notepadOpen() || assist.reader.on() || document.fullscreenElement || ['sleep', 'yawn', 'celebrate', 'deliver', 'banner'].includes(doing)) return false;
+    else if (ui.menuOpen() || ui.sheet() || ui.bubble() || panel || card || taskCard || planned || notepadOpen() || assist.reader.on() || document.fullscreenElement || ['sleep', 'yawn', 'celebrate', 'deliver', 'banner'].includes(doing)) return false;
     if (invite) { const id = Object.keys(T.GAMES)[Math.floor(Math.random() * 5)]; ui.say(`I am bored! ${T.GAMES[id].label}?`, { ms: 20000, buttons: [['Let us play', () => run(`game-${id}`)], ['Another game', () => run('games-menu')], ['Not now', () => {}]] }); return true; }
     if (!question) { ui.say(line, { ms: 9000 }); return true; }
     ui.say(question, { ms: 30000, buttons: answers.map(([label, reply]) => [label, reply !== 'write' ? () => { ui.say(reply); feel('success'); } : async () => {
@@ -538,13 +562,16 @@
   const ui = T.createUI({ root, host, view, listen, run, anchor: () => ({ x: body.x, y: body.y, half: 40 * size(), tall: 90 * size() }), onMenu: (on) => { if (on) { byHand = clock(); noise('pop'); } send('attend', { on }); wake(); }, onPoint: () => { byHand = clock(); noise('tick'); },
     menuOf: (name) => (name === 'tricks-menu' ? [...T.MENUS[name], ...T.EXTRA_TRICKS.filter((id) => !lockedTrick(id))] : T.MENUS[name]) });
   // --- Games. While one is on, it moves the buddy; afterwards they go back to where they were ---
+  const littles = T.createLittles({ root, before: buddyEl, view, size, still, open: (id, spot) => { byHand = clock(); noise('pop'); openTask(id, spot); }, sheet: (who) => fetch(chrome.runtime.getURL(`characters/${who}/little.png`)).then((r) => r.blob()).then(createImageBitmap) });
+  const showLittles = () => littles.show(shown && !!settings?.littles && !games.on());
   const games = T.createGames({ root, before: buddyEl, listen, view, body, size, ledges: () => T.scanLedges(document, view()), noise: (name) => { byHand = clock(); noise(name); }, report: (result) => ask({ type: 'award', kind: 'game', ...result }), more: () => run('games-menu'), hops: () => pack.gait === 'hop',
     onStart() {
+      littles.show(false); closeTask();
       endDrag(); setHover(false); ui.closeMenu(true); ui.hush(); ui.closeSheet(); hideNotepad(); closePanel(); assist.clear(); gestures.cancel(); if (goal?.rope) leave();
       home ??= { x: body.x / view().width, y: body.y, on: support }; goal = null; roped = false; ropeEl.style.display = 'none'; faded = false; buddyEl.classList.remove('faded'); buddyEl.classList.add('playing'); send('input'); wake();
     },
     onEnd() {
-      buddyEl.classList.remove('playing'); buddyEl.style.clipPath = '';
+      buddyEl.classList.remove('playing'); buddyEl.style.clipPath = ''; queueMicrotask(showLittles);
       if (home) { body.x = T.clamp(home.x * view().width, 24, Math.max(24, view().width - 24)); body.y = home.y; support = pin ? 'cloud' : home.on === 'cloud' ? 'floor' : home.on ?? 'floor'; }
       home = null; goal = null; body.vx = body.vy = 0; doing = 'idle'; since = clock(); send('landed'); send('input'); sound.stop(); wake();
     } });
@@ -589,7 +616,8 @@
     if (now - scrollAt < 200 && speed > 9) feel('scroll');
     scrollY0 = scrollY; scrollAt = now;
   }
-  listen(window, 'resize', () => { if (pin) wake(); ledgesStale = true; if (notepadOpen()) placeNotepad(); });
+  listen(window, 'pointerdown', (e) => { if (e.isTrusted && taskCard?.style.bottom && e.target !== host) closeTask(); }, { capture: true });
+  listen(window, 'resize', () => { littles.resize(); if (pin) wake(); ledgesStale = true; if (notepadOpen()) placeNotepad(); });
 
   listen(hit, 'pointermove', (e) => {
     if (drag) {
@@ -672,7 +700,7 @@
   function onMessage(message, sender, reply) {
     if (sender.id !== chrome.runtime.id) return;
     switch (message.type) {
-      case 'active': active = message.on; useFocus(message.focus); useUnseen(message.unseen); usePin(message.pin); refresh(); break;
+      case 'active': active = message.on; useFocus(message.focus); useUnseen(message.unseen); usePin(message.pin); if (message.littles) littles.use(message.littles); refresh(); break;
       case 'focus': useFocus(message.focus); break;
       case 'celebrate': reply(shown); if (shown) send('celebrate'); break;
       case 'run': if (!shown && message.action !== 'show-pet') { reply(false); break; } run(message.action).then(reply); return true;
@@ -692,6 +720,13 @@
         if (shown && card) closeCard();
         if (shown) { planned = true; send('reminder'); }
         break;
+      case 'littles':
+        littles.use(message.list, message.left);
+        if (message.left?.length && shown && settings.littles) { feel('success'); sound.play('chime'); }
+        break;
+      case 'task-alert': reply(shown); if (shown) taskAlert(message); break;
+      case 'task-lost': reply(shown); if (shown) { littles.use(message.list); ui.say(`${message.count === 1 ? 'A task' : `${message.count} tasks`} ran out of time. ${settings.littles ? 'Click the stone if it is finished.' : 'Look in the notepad.'}`, { ms: 12000 }); } break;
+      case 'task-card': if (message.close) closeTask(); else if (taskCard) { taskReady = true; Object.assign(taskCard.style, { visibility: 'visible', height: `${Math.min(message.height, view().height - 24)}px` }); } break;
       case 'card-ready': cardReady = true; if (card) Object.assign(card.style, { visibility: 'visible', height: `${Math.min(message.height, view().height - 24)}px` }); break;
       case 'card-empty': unseen = 0; closeCard(); break;
       case 'open-notepad': games.stop(true); openNotepad(); break;
@@ -708,11 +743,11 @@
   chrome.runtime.onMessage.addListener(onMessage);
 
   function destroy() {
-    stop.abort(); shown = false; gestures.cancel(); assist.stop(); sound.close(); host.remove();
+    stop.abort(); shown = false; gestures.cancel(); assist.stop(); littles.stop(); sound.close(); host.remove();
     if (timer > 0) cancelAnimationFrame(timer); else clearTimeout(-timer);
     try { chrome.runtime.onMessage.removeListener(onMessage); } catch { /* the old extension is gone */ }
   }
   // Lives in the extension's private world; web pages cannot reach it.
-  T.buddy = { destroy, body, send, look: () => ({ game: games.name(), name: pack?.name, lift, doing, shown, support, goal, faded, night, card: !!card && cardReady, notepad: notepadOpen(), pin, menu: ui.menuOpen(), hover: !!hover, tag: ui.tag()?.firstChild.textContent ?? null, says: ui.bubble()?.firstChild.textContent ?? null, sheet: ui.sheet()?.dataset.id ?? null, panel: !!panel && panelReady }), run, root, usePin, assist, ui, games, ledges: () => T.scanLedges(document, view()) };
+  T.buddy = { destroy, body, send, look: () => ({ game: games.name(), name: pack?.name, lift, doing, shown, support, goal, faded, night, card: !!card && cardReady, notepad: notepadOpen(), task: !!taskCard && taskReady, littles: littles.look(), pin, menu: ui.menuOpen(), hover: !!hover, tag: ui.tag()?.firstChild.textContent ?? null, says: ui.bubble()?.firstChild.textContent ?? null, sheet: ui.sheet()?.dataset.id ?? null, panel: !!panel && panelReady }), run, root, usePin, assist, ui, games, ledges: () => T.scanLedges(document, view()) };
   hello(true);
 })();

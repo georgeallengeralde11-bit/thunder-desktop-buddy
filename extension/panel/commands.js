@@ -29,7 +29,8 @@
     const mark = () => { [...results.querySelectorAll('.cmd')].forEach((b, i) => { b.setAttribute('aria-selected', i === at); if (i === at) { search.setAttribute('aria-activedescendant', b.id); b.scrollIntoView({ block: 'nearest' }); } }); };
     const row = (a, i) => el('button', { className: 'cmd', id: `cmd-${i}`, role: 'option', tabIndex: -1, data: { id: a.id ?? a.kind }, on: { click: () => { at = i; go(); } } }, icon(a.icon, 18), el('span', {}, el('strong', {}, a.label), el('span', { className: 'soft' }, a.about)));
     // Read once when the screen opens. Notes and saved things never leave the extension.
-    const [tabs, notes, things] = await Promise.all([chrome.tabs.query({ windowType: 'normal' }), P.notes.list(), P.backpack.list()]);
+    const [tabs, notes, things, saved] = await Promise.all([chrome.tabs.query({ windowType: 'normal' }), P.notes.list(), P.backpack.list(), P.local.get(null)]);
+    const tasks = Object.entries(saved).filter(([k]) => k.startsWith('task:')).map(([, t]) => t);
     const openNote = async (id) => { await P.local.set({ openNote: id }); if (!P.embedded || await P.tell({ type: 'open-notepad' }) === null) return P.ask({ type: 'open-window' }); return P.tell({ type: 'panel-close' }); };
     const go_ = { shot: (i) => P.go(`shot/${i.id}`), snippet: (i) => P.copy(i.text, 'Text copied.') }, sort = { shot: ['camera', 'Screenshot'], snippet: ['text', 'Text. Enter copies it'], page: ['save', 'Saved page'], link: ['link', 'Saved link'] };
     const short = (t) => t.replace(/\s+/g, ' ').trim().slice(0, 90);
@@ -38,7 +39,7 @@
       const sum = []; if (/\d/.test(q) && /[-+*/×÷x%−]/.test(q)) { try { const v = String(T.calculate(q)); if (v !== q) sum.push({ kind: 'sum', icon: 'calc', label: `= ${v}`, about: 'Enter copies the answer', open: () => P.copy(v, 'Answer copied.') }); } catch { /* not a sum after all */ } }
       return { sum, more: q.length < 2 ? [] : [
         ['Open tabs', tabs.filter((t) => t.title && has(t.title, t.url ?? '')).map((t) => ({ kind: 'tab', icon: 'tabs', label: short(t.title), about: t.active ? 'In front in its window' : 'Go to this tab', open: async () => { await chrome.tabs.update(t.id, { active: true }); await chrome.windows.update(t.windowId, { focused: true }); } }))],
-        ['Notes', notes.filter((n) => has(n.title, n.body, ...n.checklist.map((c) => c.text))).map((n) => ({ kind: 'note', icon: 'note', label: short(n.title) || short(n.body) || 'Untitled', about: short(n.title && n.body ? n.body : 'Note'), open: () => openNote(n.id) }))],
+        ['Notes', notes.filter((n) => has(n.title, n.body, ...n.checklist.map((c) => c.text), ...tasks.filter((t) => t.noteId === n.id).map((t) => t.text))).map((n) => ({ kind: 'note', icon: 'note', label: short(n.title) || short(n.body) || 'Untitled', about: short(n.title && n.body ? n.body : 'Note'), open: () => openNote(n.id) }))],
         ['Backpack', things.filter((i) => has(i.title, i.url, i.text, i.note)).map((i) => ({ kind: i.kind, icon: sort[i.kind][0], label: short(i.title || i.text || i.url), about: sort[i.kind][1], open: () => (go_[i.kind] ?? ((x) => chrome.tabs.create({ url: x.url })))(i) }))],
       ].map(([name, found]) => [name, found.slice(0, 5)]).filter(([, found]) => found.length) };
     }

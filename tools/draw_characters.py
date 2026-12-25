@@ -592,6 +592,125 @@ def own_poses():
     return {}
 
 
+# --- Little ones: what a scheduled task grows into. Drawn small, on the same grid, and cropped at the end. ---
+LW, LH, LX, GROUND = 32, 38, 16, 36
+LITTLE = ('egg', 'egg2', 'crack', 'crack2', 'baby', 'baby2', 'child', 'child2', 'child3', 'grown', 'grown2', 'grown3', 'call', 'call2', 'old', 'old2', 'grave', 'ghost')
+
+
+def faded(c, to=(206, 203, 216), much=0.5): return tuple(round(a + (b - a) * much) for a, b in zip(c[:3], to)) + (255,)
+
+
+def wedge(cx, top, h, lean=0): return {(cx + i + round(lean * (h - 1 - j) / h), top + j) for j in range(h) for i in range(-(j // 2), j // 2 + 1)}
+
+
+def little_head(f, cx, cy, rx, ry, eyes='open', old=False, mouth=True):
+    skull = oval(cx, cy, rx, ry); top = round(cy - ry)
+    for s in (-1, 1):
+        if WHO == 'mochi': f.part(wedge(cx + s * 5, top - 3, 7), 'body', 'dark'); f.dots(wedge(cx + s * 5, top - 1, 4), 'blush')
+        elif WHO == 'clover': f.part(oval(cx + s * 3.6, top - 3, 2, 5.4, s * 10), 'body', 'dark'); f.dots(oval(cx + s * 3.6, top - 3, 0.8, 3.4, s * 10), 'inner')
+        elif WHO == 'maple': f.part(oval(cx + s * (rx - 2), top + 1, 2.8, 2.8), 'cream', 'stripe'); f.dots(oval(cx + s * (rx - 2), top + 1, 1.2, 1.2), 'limb')
+        elif WHO == 'boba':
+            for up in (-4, 0, 3): f.part(oval(cx + s * (rx + 1.5), cy + up, 2.4, 1.1, s * up * 9), 'gill', 'gill2', off=(0, 1))
+        elif WHO == 'nova': f.part(oval(cx + s * 4, top - 1, 1.3, 2.8, s * 14), 'horn', 'horn2'); f.part(oval(cx + s * (rx + 1), cy - 1, 2, 2.4), 'wing', 'wing2')
+        elif WHO == 'pip': f.part(oval(cx + s * 4, top + 1, 3.4, 3.4), 'body', 'dark')
+    if WHO == 'sunny': f.part(rows(cx - 1, top - 3, '#.#.', '.##.', '.##.', '.##.'), 'body', 'dark')
+    if WHO == 'pebble': f.part(rows(cx, top - 2, '#.#', '.#.', '.#.'), 'hood')
+    f.part(skull, 'hood' if WHO == 'pebble' else 'body', 'hood2' if WHO == 'pebble' else 'dark', off=(1, 1))
+    if WHO == 'thunder':
+        f.dots(rows(cx - 1, top - 2, '.#.', '##.', '###'), 'body')
+        for s in (-1, 1): f.part(oval(cx + s * (rx - 0.4), cy - 0.5, 2, 4, s * -14), 'ear')
+    if WHO == 'mochi': f.dots(oval(cx + 4, cy - 3, 3.4, 2.8) & skull, 'patch')
+    if WHO == 'pebble': f.dots((oval(cx - 3, cy, 3.4, 3.6) | oval(cx + 3, cy, 3.4, 3.6) | oval(cx, cy + 2.5, 5.4, 3)) & oval(cx, cy, rx - 1, ry - 1), 'white')
+    if WHO == 'maple': f.dots((oval(cx - 6, cy + 3, 2.6, 2.4) | oval(cx + 6, cy + 3, 2.6, 2.4) | oval(cx, cy + 3, 2.8, 2.2)) & skull, 'cream')
+    if WHO == 'pip': f.dots(oval(cx, cy + 4, rx - 2, 2.2) & skull, 'belly')
+    ey = cy - 4 if WHO == 'pip' else cy - 1
+    for s, ex in ((-1, cx - 5), (1, cx + 4)):
+        if eyes == 'open': f.dots(box(ex, ey, 2, 3), 'eye'); f.dots({(ex, ey)}, 'white')
+        elif eyes == 'happy': f.dots({(ex - 1, ey + 1), (ex, ey), (ex + 1, ey), (ex + 2, ey + 1)}, 'eye')
+        else: f.dots(box(ex - 1, ey + 1, 3, 1), 'eye')
+        f.dots({(cx + s * 6 + (s < 0), cy + 2), (cx + s * 6 + (s < 0) - s, cy + 2)}, 'blush')
+    if WHO in ('sunny', 'pebble'): f.dots(rows(cx - 1, cy + 1, '###', '###', '.#.'), 'beak'); f.dots({(cx - 1, cy + 2), (cx, cy + 3), (cx + 1, cy + 2)}, 'beak2')
+    elif WHO == 'pip': f.dots(rows(cx - 3, cy + 1, '#.....#', '.#####.'), 'line')
+    elif mouth: f.dots(rows(cx - 1, cy + 1, '###', '.#.'), 'nosepink' if WHO in ('mochi', 'clover') else 'nose' if WHO in ('thunder', 'maple') else 'line') if WHO not in ('boba', 'nova') else f.dots(rows(cx - 2, cy + 2, '#..#', '.##.'), 'line')
+    if old:                                                                              # round glasses, bushy brows and a beard
+        for ex in (cx - 5, cx + 4): f.dots({(ex + i, ey - 1 + j) for i in range(-1, 3) for j in range(5) if (i in (-1, 2)) != (j in (0, 4))}, 'metal2'); f.dots(box(ex - 1, ey - 3, 4, 1), 'white')
+        f.dots(box(cx - 2, ey + 1, 4, 1), 'metal2')
+        f.part(rows(cx - 3, cy + 4, '#######', '.#####.', '..###..', '...#...'), 'white', 'mane2', off=(0, 1))
+
+
+def little_tail(f, cx, y, lift=0):
+    if WHO == 'thunder': f.part(rows(cx + 6, y - 7 - lift, '..##', '.##.', '####', '.##.', '##..'), 'bolt', 'bolt2')
+    elif WHO == 'mochi': f.part(oval(cx + 8, y - 5 - lift, 1.4, 4, 20), 'patch')
+    elif WHO == 'maple':
+        f.part(oval(cx + 8, y - 5 - lift, 2.4, 4.4, 24), 'body', 'dark'); f.dots(box(cx + 7, y - 6 - lift, 4, 1) | box(cx + 6, y - 3 - lift, 4, 1), 'stripe')
+    elif WHO in ('boba', 'nova'): f.part(oval(cx + 7, y - 3 - lift, 3.4, 1.8, -28), 'body', 'dark')
+    elif WHO == 'clover': f.part(oval(cx + 6, y - 3, 2, 2), 'white', 'mane2')
+
+
+def little(stage):
+    f = Frame(); x, g = LX, GROUND
+    if stage[:3] == 'egg' or stage[:5] == 'crack':
+        tilt, dx = (8, 1) if stage[-1] == '2' else (0, 0)
+        shell = oval(x + dx, g - 9, 7.4, 9.2, tilt) - box(0, g + 1, S, 9)
+        f.part(shell, 'shell', 'shell2', off=(2, 2))
+        for px, py, r in ((-3, -12, 1.7), (3, -7, 2), (-3, -4, 1.4), (2, -14, 1)): f.dots(oval(x + dx + px, g + py, r, r) & shell, 'spot')
+        if stage[0] == 'c': f.dots({(x + dx + i, g - 9 + abs(i % 4 - 2)) for i in range(-6, 7)} & shell, 'line'); f.dots({(x + dx, g - 11), (x + dx + 1, g - 12), (x + dx - 4, g - 6), (x + dx + 4, g - 6)} & shell, 'line')
+        return f
+    if stage == 'grave':
+        f.part(oval(x, g + 1, 13, 3.4) - box(0, g + 1, S, 9), 'grass', 'grass2', off=(0, 1))
+        f.part(oval(x, g - 14, 8, 7) | box(x - 8, g - 14, 17, 14), 'stone', 'stone2', off=(2, 2))
+        f.dots(rows(x - 3, g - 15, '.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'), 'spot'); f.dots(box(x - 4, g - 7, 9, 1) | box(x - 3, g - 5, 7, 1), 'stone2')
+        for fx in (x - 11, x + 10): f.dots({(fx, g - 2), (fx, g - 1), (fx, g)}, 'grass2'); f.part({(fx, g - 5), (fx - 1, g - 4), (fx + 1, g - 4), (fx, g - 3)}, 'spot'); f.dots({(fx, g - 4)}, 'bolt')
+        return f
+    if stage == 'ghost':
+        f.part(oval(x, g - 9, 6, 6) | box(x - 6, g - 9, 13, 6) | {(x + i, g - 3 + j) for i in range(-6, 7) for j in range(2) if (i + 6) % 4 < 3 - j}, 'body', 'dark'); little_head(f, x, g - 14, 7.6, 6.6, 'happy')
+        f.dots(rows(x - 4, g - 27 if WHO != 'clover' else g - 34, '.#######.', '#.......#', '.#######.'), 'bolt')
+        return f
+    if stage[:4] == 'baby':
+        up = 1 if stage == 'baby2' else 0
+        little_head(f, x, g - 11 - up, 7.4, 6.4, 'happy' if up else 'open')
+        half = {(px, py) for px, py in oval(x, g - 7, 8, 7.6) if py >= g - 6 + (px % 3 == 0) - (px % 3 == 1) and py <= g}
+        f.part(half, 'shell', 'shell2', off=(2, 2))
+        for px, py, r in ((-4, -2, 1.4), (3, -3, 1.7)): f.dots(oval(x + px, g + py, r, r) & half, 'spot')
+        if WHO not in ('pip', 'clover'): f.part({(px, py) for px, py in oval(x, g - 14 - up, 6, 4) if py <= g - 16 - up + (px % 2)}, 'shell', 'shell2')
+        return f
+    old, call = stage[:3] == 'old', stage[:4] == 'call'
+    step = {'2': 1, '3': 2}.get(stage[-1], 0)
+    big = stage[:5] != 'child'
+    bw, bh, rx, ry = (5.4, 5.6, 8.4, 7.4) if big else (4.2, 3.6, 7.4, 6.4)
+    top, sink = 1 if step and not old and not call else 0, 2 if old else 0
+    if call and step: top = 2
+    by, feet = g - 1 - bh - top + (1 if old else 0), 'foot' if 'foot' in C else 'limb' if 'limb' in C else 'body'
+    little_tail(f, x, g - top, 1 if step else 0)
+    if WHO == 'nova' and big:
+        for s in (-1, 1): f.part(oval(x + s * 8, by - 1, 3, 2.2, s * -35), 'wing', 'wing2')
+    for s in (-1, 1): f.part(oval(x + s * 3, g - 1 - (1 if step == (1 if s < 0 else 2) and not call else 0) - (top if call else 0), 2.2, 1.3), feet, None)
+    f.part(oval(x, by, bw, bh), 'hood' if WHO == 'pebble' else 'body', 'hood2' if WHO == 'pebble' else 'dark')
+    f.dots(oval(x, by + 1, bw - 2, bh - 1.4), 'white' if WHO == 'pebble' else 'mane' if WHO == 'thunder' else 'cream' if WHO == 'maple' else 'belly')
+    for s in (-1, 1):
+        if call: f.part(oval(x + s * (bw + 2), by - 4 - step, 1.6, 2.6, s * 30), 'hood' if WHO == 'pebble' else 'body')
+        elif not (old and s > 0): f.part(oval(x + s * bw, by + 1, 1.4, 2.4, s * -14), 'hood' if WHO == 'pebble' else 'limb' if 'limb' in C else 'body')
+    little_head(f, x + (1 if old else 0), round(by - bh - ry + 4 + sink - 1), rx, ry, 'shut' if old and step else 'happy' if call else 'open', old)
+    if big and not old and 'collar' in C: f.part(box(x - 4, round(by - bh + 2), 9, 2), 'collar', 'collar2', off=(0, 1))
+    if old:                                                                              # leaning on a stick
+        cx = x + 9 + step; f.part(box(cx, g - 10, 1, 11) | box(cx - 2, g - 11, 3, 1), 'wood'); f.part(oval(cx - 1, g - 8, 1.5, 1.5), feet if feet != 'foot' else 'body')
+    return f
+
+
+def little_sheet():
+    keep = dict(C); sheet = Image.new('RGBA', (LW * len(LITTLE), LH))
+    accent = {'thunder': 'bolt', 'pip': 'body', 'clover': 'inner', 'sunny': 'bolt2', 'mochi': 'patch', 'maple': 'body', 'boba': 'gill', 'nova': 'body', 'pebble': 'hood'}[WHO]
+    for i, stage in enumerate(LITTLE):
+        C.clear(); C.update(keep); C.update(rgb(dict(stone='b9bdd2', stone2='8f94b3', grass='7fce6a', grass2='4d9a4c', wood='a86b3c')))
+        C.update(shell=faded(keep['body'], (255, 252, 240), 0.8), shell2=faded(keep['body'], (214, 205, 200), 0.75), spot=keep[accent], accent=keep[accent])
+        soft = [k for k in ('body', 'dark', 'ear', 'patch', 'hood', 'hood2', 'limb', 'stripe', 'gill', 'gill2', 'wing', 'wing2', 'horn', 'horn2', 'inner') if k in keep]
+        if stage[:3] == 'old': C.update({k: faded(keep[k]) for k in soft})
+        if stage == 'ghost': C.update({k: faded(keep[k], (246, 248, 255), 0.82) for k in soft}); C.update(line=rgb(dict(a='7d86b8'))['a'])
+        sheet.paste(little(stage).image().crop((0, 0, LW, LH)), (i * LW, 0))
+    C.clear(); C.update(keep)
+    return sheet
+
+
 CAST = {
     'thunder': (dict(name='Thunder', about='A storm-cloud puppy with a spark in his tail.', gait='walk', signature='spark', startled='rain'), {}),
     'mochi': (dict(name='Mochi', about='A round cream cat. No cup is safe on a ledge.', gait='walk', signature='cup', startled='alarm'),
@@ -634,6 +753,9 @@ for WHO, (about, colours) in CAST.items():
     pack['hats'] = hats
     pack['fit'] = [[d.kind, d.body, d.neck, d.eyes] for d in drawn]
     json.dump(pack, open(os.path.join(where, 'pack.json'), 'w'), separators=(',', ':'))
+    small = little_sheet(); small.save(os.path.join(where, 'little.png'), optimize=True)
+    if len(sys.argv) > 1:
+        view = Image.new('RGBA', small.size, (232, 238, 245, 255)); view.alpha_composite(small); view.resize((small.width * 3, small.height * 3), Image.NEAREST).save(os.path.join(sys.argv[1], f'{WHO}-little.png'))
     print(WHO, len(frames), 'frames')
 json.dump(list(CAST), open(os.path.join(OUT, 'characters', 'index.json'), 'w'))
 

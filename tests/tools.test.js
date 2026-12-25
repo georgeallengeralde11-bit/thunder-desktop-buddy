@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert/strict');
-for (const f of ['defaults', 'actions', 'calc', 'text', 'qr', 'pomodoro', 'progress', 'games', 'backpack-store', 'moods', 'duplicates', 'lines', 'chat', 'hats', 'wear', 'backup']) require(`../extension/src/${f}.js`);
+for (const f of ['defaults', 'actions', 'calc', 'text', 'qr', 'pomodoro', 'progress', 'notes-store', 'games', 'backpack-store', 'moods', 'duplicates', 'lines', 'chat', 'hats', 'wear', 'backup']) require(`../extension/src/${f}.js`);
 const T = globalThis.Thunder, MIN = 60000;
 const area = () => { const d = {}; return { d, get: async (k) => structuredClone(k === null ? d : k in d ? { [k]: d[k] } : {}), set: async (o) => { Object.assign(d, structuredClone(o)); }, remove: async (k) => { for (const x of [].concat(k)) delete d[x]; } }; };
 

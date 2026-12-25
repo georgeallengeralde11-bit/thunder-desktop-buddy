@@ -78,6 +78,8 @@
         "src/moods.js",
         "src/sounds.js",
         "src/pomodoro.js",
+        "src/tasks.js",
+        "src/little.js",
         "src/icons.js",
         "src/ui.js",
         "src/games.js",

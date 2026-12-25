@@ -1,7 +1,8 @@
 const $ = (id) => document.getElementById(id);
-const store = Thunder.createNotesStore(chrome.storage.local);
+const T = Thunder, store = Thunder.createNotesStore(chrome.storage.local);
 const embedded = window.top !== window;
 let note = null, dirty = false, timer = 0, saving = Promise.resolve(), deletedId = null, lastSaved = 0;
+let all = [], pad = T.cleanPad({}), tasks = [], moving = null;
 
 document.body.classList.toggle('tab', !embedded);
 
@@ -58,6 +59,165 @@ async function renderReminders() {
     return li;
   }));
 }
+// --- Scheduled tasks. The background keeps them; here they are shown, added, moved and crossed out. ---
+const ask = async (message) => {
+  const r = await chrome.runtime.sendMessage(message).catch(() => null);
+  if (!r?.ok) say(r?.error ?? 'That did not work. Try again.', true);
+  return !!r?.ok;
+};
+async function readTasks() {
+  tasks = Object.entries(await chrome.storage.local.get(null)).filter(([k]) => k.startsWith('task:')).map(([, t]) => t);
+  renderTasks();
+}
+function renderTasks() {
+  if (!note) return;
+  const mine = tasks.filter((t) => t.noteId === note.id).sort((a, b) => !!a.doneAt - !!b.doneAt || a.due - b.due), typing = document.activeElement?.closest?.('#tasks li');
+  if (typing && document.activeElement.type === 'text') { for (const li of $('tasks').children) li.tick?.(); return; }     // not while its words are being changed
+  $('tasks').replaceChildren(...mine.map((t) => {
+    const li = document.createElement('li'), face = document.createElement('span'), box = document.createElement('input'), text = document.createElement('input'), drop = document.createElement('button'), when = document.createElement('span'), words = document.createElement('span'), more = document.createElement('button');
+    li.dataset.id = t.id; li.className = t.doneAt ? 'finished' : ''; face.className = 'face'; when.className = 'when'; drop.className = 'drop';
+    box.type = 'checkbox'; box.checked = !!t.doneAt; box.setAttribute('aria-label', `Finished: ${t.text}`);
+    text.value = t.text; text.className = t.doneAt ? 'done' : ''; text.maxLength = 300; text.setAttribute('aria-label', 'Scheduled task');
+    drop.textContent = '×'; drop.setAttribute('aria-label', `Remove: ${t.text}`); more.textContent = 'More time';
+    li.tick = () => {
+      const now = Date.now(), stage = T.taskStage(t, now), late = !t.doneAt && t.due <= now, i = T.LITTLE.frames.indexOf(stage === 'done' ? 'grown' : stage);
+      face.style.backgroundImage = `url(../characters/${t.who}/little.png)`; face.style.backgroundPositionX = `${-i * T.LITTLE.width}px`;
+      li.dataset.stage = stage; words.className = late ? 'late' : '';
+      words.textContent = t.doneAt ? `Finished ${T.clockText(t.doneAt)}` : `${T.clockText(t.due)}, ${T.dueText(t, now)}`; more.hidden = !!t.doneAt;
+    };
+    box.onchange = () => ask({ type: 'task-done', id: t.id, on: box.checked });
+    text.onchange = () => { if (text.value.trim()) ask({ type: 'task-text', id: t.id, text: text.value }); else text.value = t.text; };
+    text.onkeydown = (e) => { if (e.key === 'Enter') text.blur(); };
+    text.onblur = () => setTimeout(renderTasks, 200);
+    drop.onclick = () => ask({ type: 'task-remove', id: t.id });
+    more.onclick = () => openTaskForm(t);
+    when.append(words, more); li.append(face, box, text, drop, when); li.tick();
+    return li;
+  }));
+}
+setInterval(() => { for (const li of $('tasks').children) li.tick?.(); }, 5000);
+const localTime = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+function openTaskForm(task = null) {
+  moving = task?.id ?? null;
+  $('task-form').hidden = false; $('schedule').setAttribute('aria-expanded', 'true');
+  $('task-about').textContent = task ? `More time for: ${task.text}` : 'Schedule a task';
+  $('task-text').hidden = !!task; $('task-text').value = task ? '' : $('new-item').value.trim(); $('task-ok').textContent = task ? 'Give more time' : 'Hatch an egg';
+  $('task-when').value = 'h1'; pickTime();
+  (task ? $('task-when') : $('task-text')).focus({ preventScroll: true });
+}
+function closeTaskForm() { $('task-form').hidden = true; $('schedule').setAttribute('aria-expanded', 'false'); moving = null; }
+function pickTime() {
+  const own = $('task-when').value === 'own', now = Date.now();
+  $('task-at').hidden = !own; $('task-at').min = localTime(now); if (own) $('task-at').value = localTime(now + 3600000);
+  $('task-form').scrollIntoView({ block: 'nearest' });
+}
+for (const [k, label] of [...Object.entries(T.TASK_TIMES), ['own', 'Pick a day and time']]) $('task-when').append(new Option(label, k));
+$('task-when').onchange = pickTime;
+$('schedule').onclick = () => ($('task-form').hidden ? openTaskForm() : closeTaskForm());
+$('task-no').onclick = closeTaskForm;
+$('task-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const key = $('task-when').value, due = key === 'own' ? new Date($('task-at').value).getTime() : T.taskTime(key, Date.now()), text = $('task-text').value.trim(), id = moving;
+  if (!id && !text) { say('Write what the task is first.', true); return $('task-text').focus(); }
+  if (!(due > Date.now())) return say('Pick a time that is still to come.', true);
+  if (!id) await flush();
+  if (!await ask(id ? { type: 'task-more', id, due } : { type: 'task-add', noteId: note.id, text, due })) return;
+  if (!id && $('new-item').value.trim() === text) $('new-item').value = '';
+  closeTaskForm(); say(id ? 'More time given.' : 'An egg is waiting at the bottom of the page.');
+};
+
+// Asked for from the menu or the search, perhaps before this page was ready.
+async function wantTask() {
+  const { wantTask: at } = await chrome.storage.local.get('wantTask');
+  if (!at) return;
+  await chrome.storage.local.remove('wantTask');
+  if (Date.now() - at < 10000) { view(false); openTaskForm(); }
+}
+
+// --- How it looks ---
+const colorOf = (n) => (Object.hasOwn(T.PAD_COLORS, n?.color ?? '') ? n.color : pad.color);
+function paint() {
+  const color = colorOf(note), [, paper, rule, ink, soft, tabColor] = T.PAD_COLORS[color], s = document.documentElement.style, night = color === 'night';
+  for (const [k, v] of Object.entries({ paper, rule, ink, soft, tab: tabColor, size: `${pad.size}px`, lead: `${Math.round(pad.size * 1.6)}px`, letters: T.PAD_FONTS[pad.font][1], focus: night ? '#ffd84a' : '#4b57d6', link: night ? '#a9d4ff' : '#333e9e' })) s.setProperty(`--${k}`, v);
+  document.body.dataset.color = color; document.body.dataset.paper = pad.paper; $('size').textContent = `${pad.size} px`;
+  $('smaller').disabled = pad.size <= T.PAD_SIZE[0]; $('bigger').disabled = pad.size >= T.PAD_SIZE[1];
+  for (const [box, v] of [['colors', color], ['papers', pad.paper], ['fonts', pad.font]]) for (const i of $(box).querySelectorAll('input')) i.checked = i.value === v;
+}
+let padTimer = 0, padWaits = false;
+function changePad(change) {
+  pad = T.cleanPad(change, pad); padWaits = true; paint();
+  clearTimeout(padTimer); padTimer = setTimeout(savePad, 400);
+}
+async function savePad() { clearTimeout(padTimer); if (!padWaits) return; await chrome.runtime.sendMessage({ type: 'pad', pad }).catch(() => {}); padWaits = false; }
+function choices(box, list, pick, dress) {
+  $(box).append(...Object.entries(list).map(([k, v]) => {
+    const l = document.createElement('label'), i = document.createElement('input'), label = Array.isArray(v) ? v[0] : v;
+    i.type = 'radio'; i.name = box; i.value = k; i.setAttribute('aria-label', label); i.onchange = () => pick(k); l.append(i); dress(l, v, label);
+    return l;
+  }));
+}
+choices('colors', T.PAD_COLORS, (color) => { note.color = color; paint(); edited(); renderTabs(); }, (l, v, label) => { l.style.background = v[0] === 'Night' ? v[1] : v[5]; if (v[0] === 'White') l.style.background = '#fff'; l.title = label; });
+choices('papers', T.PAD_PAPERS, (paper) => changePad({ paper }), (l, v, label) => l.append(label));
+choices('fonts', T.PAD_FONTS, (font) => changePad({ font }), (l, v, label) => { l.style.fontFamily = v[1]; l.append(label); });
+$('color-all').onclick = async () => {
+  await flush(); const color = colorOf(note); pad.color = color;
+  if (await ask({ type: 'pad', pad, all: true })) { note.color = color; say(`Every note is ${T.PAD_COLORS[color][0].toLowerCase()} now.`); }
+};
+function resize(by) {
+  const size = pad.size + by; changePad({ size });
+  let big = $('big'); if (!big) { big = document.createElement('div'); big.id = 'big'; big.setAttribute('aria-hidden', 'true'); document.querySelector('.pad').append(big); }
+  big.textContent = `${pad.size} px`; clearTimeout(big.timer); big.timer = setTimeout(() => big.remove(), 700);
+}
+$('smaller').onclick = () => resize(-1); $('bigger').onclick = () => resize(1);
+// Shift + scroll. Chrome turns it sideways, and a touchpad sends many tiny steps, so those are added up.
+let rolled = 0, rolledAt = 0;
+addEventListener('wheel', (e) => {
+  if (!e.shiftKey || e.ctrlKey) return;
+  e.preventDefault();
+  const move = (e.deltaY || e.deltaX) * (e.deltaMode ? 40 : 1);
+  if (e.timeStamp - rolledAt > 400 || Math.sign(move) !== Math.sign(rolled)) rolled = 0;
+  rolled += move; rolledAt = e.timeStamp;
+  if (Math.abs(rolled) >= 40) { resize(rolled < 0 ? 1 : -1); rolled = 0; }
+}, { passive: false });
+function toggleStyle(on = $('style-box').hidden) { $('style-box').hidden = !on; $('style').setAttribute('aria-expanded', String(on)); }
+$('style').onclick = () => toggleStyle();
+
+// --- Tabs: every note, in the order they were made, so they stay where they are ---
+const nameOf = (n) => n.title.trim() || n.body.trim().split('\n')[0] || 'Untitled';
+let tabsNow = '';
+function renderTabs() {
+  const list = all.map((n) => (n.id === note?.id ? note : n)), at = list.findIndex((n) => n.id === note?.id), listing = !$('list-view').hidden;
+  $('page-no').textContent = at < 0 || listing ? '' : `${at + 1} of ${list.length}`;
+  $('before').disabled = listing || at <= 0; $('after').disabled = listing || at < 0 || at >= list.length - 1;
+  const now = JSON.stringify([listing, at, list.map((n) => [n.id, nameOf(n).slice(0, 40), colorOf(n)])]);
+  if (now === tabsNow) return;
+  const moved = JSON.parse(tabsNow || '[]')[1] !== at, focused = $('tabs').contains(document.activeElement); tabsNow = now;
+  $('tabs').replaceChildren(...list.map((n, i) => {
+    const b = document.createElement('button'), open = i === at && !listing, color = colorOf(n);
+    b.role = 'tab'; b.textContent = nameOf(n).slice(0, 40); b.title = nameOf(n).slice(0, 200); b.dataset.id = n.id; b.setAttribute('aria-selected', String(open)); b.tabIndex = open || (listing && !i) ? 0 : -1;
+    b.style.setProperty('--own', T.PAD_COLORS[color][5]); b.className = color === 'night' ? 'dark' : ''; b.onclick = () => turnTo(i);
+    return b;
+  }));
+  const open = $('tabs').children[at];
+  if (open && moved) $('tabs').scrollLeft = open.offsetLeft - $('tabs').offsetLeft - ($('tabs').clientWidth - open.offsetWidth) / 2;
+  if (focused) open?.focus({ preventScroll: true });
+}
+async function turnTo(i, keep = false) {
+  await flush();
+  const next = all[i] && await store.get(all[i].id);
+  if (!next || next.deletedAt) return;
+  offerUndo(null); say(''); closeTaskForm(); show(next); view(false);
+  if (keep) $('tabs').children[i]?.focus(); else $('body').focus();
+}
+const turn = (by, keep) => turnTo(all.findIndex((n) => n.id === note.id) + by, keep);
+$('before').onclick = () => turn(-1); $('after').onclick = () => turn(1);
+$('tabs').onkeydown = (e) => {
+  const to = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (to) { e.preventDefault(); turn(to, true); } else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); turnTo(e.key === 'Home' ? 0 : all.length - 1, true); }
+};
+$('tabs').addEventListener('wheel', (e) => { if (!e.shiftKey && e.deltaY) { e.preventDefault(); $('tabs').scrollLeft += e.deltaY; } }, { passive: false });
+const readNotes = async () => { all = (await store.list()).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)); renderTabs(); };
+
 // A reminder card or notification asks for its note through storage.
 async function takeRequest() {
   const { openNote: id } = await chrome.storage.local.get('openNote');
@@ -87,17 +247,19 @@ function fill(el, value) {
 }
 function show(next) {
   note = structuredClone(next); note.checklist ??= []; lastSaved = note.updatedAt;
-  fill($('title'), note.title); fill($('body'), note.body); renderChecklist(); renderReminders(); renderPage();
+  fill($('title'), note.title); fill($('body'), note.body); renderChecklist(); renderReminders(); renderPage(); renderTasks();
+  if (!all.some((n) => n.id === note.id)) all.push(note);
+  paint(); renderTabs();
 }
 function view(list) {
   $('list-view').hidden = !list; $('note-view').hidden = list;
-  $('delete').hidden = list; $('export').hidden = !list;
+  $('delete').hidden = list; $('export').hidden = !list; renderTabs();
 }
-async function openNote(next) { await flush(); show(next); view(false); $('body').focus(); }
+async function openNote(next) { await flush(); closeTaskForm(); show(next); view(false); $('body').focus(); }
 async function openList() { await flush(); $('search').value = ''; view(true); await renderList(); $('search').focus(); }
 async function renderList() {
-  const find = $('search').value.trim().toLowerCase(), all = await store.list();
-  const match = all.filter((n) => [n.title, n.body, n.url, n.pageTitle, ...(n.checklist ?? []).map((c) => c.text)].join('\n').toLowerCase().includes(find));
+  const find = $('search').value.trim().toLowerCase(), list = await store.list();
+  const match = list.filter((n) => [...tasks.filter((t) => t.noteId === n.id).map((t) => t.text), n.title, n.body, n.url, n.pageTitle, ...(n.checklist ?? []).map((c) => c.text)].join('\n').toLowerCase().includes(find));
   $('notes').replaceChildren(...match.map((n) => {
     const li = document.createElement('li'), b = document.createElement('button'), title = document.createElement('strong'), line = document.createElement('span');
     title.textContent = n.title || n.body.trim().split('\n')[0] || 'Untitled';
@@ -107,15 +269,15 @@ async function renderList() {
     return li;
   }));
   $('empty').hidden = match.length > 0;
-  $('empty').textContent = find ? 'No notes match that search.' : 'No notes yet. Choose New note to start one.';
+  $('empty').textContent = find ? 'No notes match that search.' : 'No notes yet. Press + to start one.';
 }
 // Reuse a blank note rather than piling up empty ones.
 async function blank() {
-  const empty = (await store.list()).find((n) => !n.title && !n.body && !n.checklist.length);
+  const empty = (await store.list()).find((n) => !n.title && !n.body && !n.checklist.length && !tasks.some((t) => t.noteId === n.id));
   return empty ?? store.create();
 }
 
-for (const field of ['title', 'body']) $(field).oninput = () => { note[field] = $(field).value; edited(); };
+for (const field of ['title', 'body']) $(field).oninput = () => { note[field] = $(field).value; edited(); renderTabs(); };
 $('title').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('body').focus(); } };
 $('add-item').onsubmit = (e) => {
   e.preventDefault();
@@ -130,8 +292,9 @@ $('hide').onclick = async () => { await flush(); tell('hide-notepad'); };
 $('delete').onclick = async () => {
   await flush();
   const { id } = note;
-  await store.remove(id);
-  const next = (await store.list())[0] ?? await blank();
+  const at = all.findIndex((n) => n.id === id);
+  await store.remove(id); all = all.filter((n) => n.id !== id);
+  const next = await store.get((all[at] ?? all[at - 1])?.id) ?? await blank();
   show(next); say(`${await buddyName()} ate that note.`); offerUndo(id); tell('note-deleted');
 };
 $('undo').onclick = async () => { const id = deletedId; offerUndo(null); await store.restore(id); await openNote(await store.get(id)); say('Note restored.'); };
@@ -141,17 +304,22 @@ $('export').onclick = async () => {
   a.download = 'thunder-notes.md'; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000); say('Notes exported.');
 };
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && embedded) $('hide').click(); });
-addEventListener('pagehide', flush);
-document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (!$('style-box').hidden) { toggleStyle(false); $('style').focus(); } else if (!$('task-form').hidden) { closeTaskForm(); $('schedule').focus(); } else if (embedded) $('hide').click(); });
+addEventListener('pagehide', () => { flush(); savePad(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { flush(); savePad(); } });
 addEventListener('focus', () => { if (document.activeElement === document.body && note) $('body').focus(); });
 
 // The same note may be open in another tab. The latest save wins.
 chrome.storage.local.onChanged.addListener((changes) => {
   if (changes.openNote?.newValue) takeRequest().then((n) => n && openNote(n));
+  if (note && changes.wantTask?.newValue) wantTask();
   if (note && Object.keys(changes).some((k) => k.startsWith('reminder:'))) renderReminders();
+  if (Object.keys(changes).some((k) => k.startsWith('task:'))) readTasks();
+  if (changes.settings && !padWaits) { pad = T.cleanPad(changes.settings.newValue?.pad); paint(); renderTabs(); }
+  if (Object.keys(changes).some((k) => k.startsWith('note:'))) readNotes();
   if (!$('list-view').hidden) renderList();
   const change = note && changes[`note:${note.id}`];
+  if (change?.newValue && change.newValue.color !== note.color && !dirty) { note.color = change.newValue.color; paint(); renderTabs(); }
   if (!change || dirty) return;
   if (!change.newValue || change.newValue.deletedAt) return;
   if (change.newValue.updatedAt > lastSaved) { show(change.newValue); say('Updated from another tab.'); }
@@ -159,7 +327,9 @@ chrome.storage.local.onChanged.addListener((changes) => {
 
 (async () => {
   await store.purge();
+  pad = T.cleanPad((await chrome.storage.local.get('settings')).settings?.pad); await readTasks();
+  all = (await store.list()).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
   show(await takeRequest() ?? (await store.list())[0] ?? await blank());
   document.body.dataset.ready = 'true';
-  $('body').focus();
+  $('body').focus(); await wantTask();
 })().catch(() => say('Your notes could not be opened. Reload the page to try again.', true));

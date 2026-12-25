@@ -8,6 +8,7 @@
     shotPreview: false, selectionBar: true, progressBar: true, linkPreview: false, rememberScroll: false,
     personality: 'balanced', frequency: 'normal', greetings: true, chats: true, invites: true, sound: false, soloSound: false, volume: 0.4, hover: 'glow', nameTag: true, theme: 'auto',
     look: { hat: 'none', clothes: 'none', neck: 'own', face: 'none', back: 'none', tints: {}, scale: 1, opacity: 1, nightClothes: true },
+    littles: true, pad: { color: 'lemon', paper: 'lined', font: 'round', size: 15 },
     timer: { focus: 25, short: 5, long: 15, every: 4, auto: false },
   };
   const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);

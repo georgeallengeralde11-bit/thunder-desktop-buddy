@@ -1,4 +1,4 @@
-importScripts('defaults.js', 'clock.js', 'reminders.js', 'notes-store.js', 'backpack-store.js', 'shots.js', 'pomodoro.js', 'progress.js', 'backup.js', 'lines.js', 'chat.js');
+importScripts('defaults.js', 'clock.js', 'reminders.js', 'notes-store.js', 'backpack-store.js', 'shots.js', 'pomodoro.js', 'tasks.js', 'progress.js', 'backup.js', 'lines.js', 'chat.js');
 const NORMAL = { windowTypes: ['normal'] };
 const local = chrome.storage.local;
 
@@ -63,7 +63,47 @@ const syncNote = (id) => inTurn(async () => {
   const { set, remove } = note ? Thunder.syncReminders(mine, note, Date.now()) : { set: [], remove: mine.map((r) => r.id) };
   if (set.length) await save(set);
   if (remove.length) await local.remove(remove.map(reminderKey));
+  if (!note) { const gone = Object.keys(all).filter((k) => k.startsWith('task:') && all[k].noteId === id); if (gone.length) await local.remove(gone); }
 }).then(schedule);
+
+// --- Scheduled tasks. Their words go to our own screens only; a page gets just enough to draw the little ones. ---
+const taskKey = (id) => `task:${id}`;
+async function readTasks() {
+  const all = await local.get(null), live = (t) => { const n = all[`note:${t.noteId}`]; return !!n && !n.deletedAt; };
+  return Object.entries(all).filter(([k, t]) => k.startsWith('task:') && live(t)).map(([, t]) => t);
+}
+const littles = async () => (await readTasks()).filter((t) => !t.doneAt).sort((a, b) => a.due - b.due).map(Thunder.littleOf);
+const saveTasks = (list) => local.set(Object.fromEntries(list.map((t) => [taskKey(t.id), t])));
+// left: those that were just finished, so they can say goodbye.
+async function tellTasks(left = []) { const list = await littles(); for (const tab of await chrome.tabs.query({ active: true })) tell(tab.id, { type: 'littles', list, left }); }
+const notifyTask = (t, now) => notify(taskKey(t.id), t.text, now < t.due ? `Due ${clockTime(t.due)}, ${Thunder.dueText(t, now)}` : `This was due ${clockTime(t.due)}`);
+function checkTasks() {
+  return inTurn(async () => {
+    const now = Date.now(), { soon, due, lost, next } = Thunder.taskNews(await readTasks(), now);
+    if (next) await chrome.alarms.create('tasks', { when: next }); else await chrome.alarms.clear('tasks');
+    if (![...soon, ...due, ...lost].length) return;
+    for (const t of soon) t.warnedAt = now;
+    for (const t of [...due, ...lost]) t.toldAt = t.warnedAt = now;
+    await saveTasks([...soon, ...due, ...lost]);
+    const list = await littles();
+    // One card at a time: what has just run out comes before what is about to.
+    const [first, ...others] = [...due, ...soon];
+    if (first) {
+      if (!await showOnPage({ type: 'task-alert', id: first.id, minutes: Math.max(0, Math.ceil((first.due - now) / 60000)), list })) notifyTask(first, now);
+      for (const t of others) notifyTask(t, now);
+    }
+    if (lost.length) {
+      const text = lost.length === 1 ? 'A scheduled task ran out of time.' : `${lost.length} scheduled tasks ran out of time.`;
+      if (first || !await showOnPage({ type: 'task-lost', count: lost.length, list })) notify('tasks-lost', text, 'Their stones are at the bottom of the page. Click one to say if it is finished.');
+    }
+  });
+}
+const changeTask = (id, change) => inTurn(async () => {
+  const t = (await local.get(taskKey(id)))[taskKey(id)], next = t && change(t);
+  if (next) await saveTasks([next]);
+  chrome.notifications.clear(taskKey(id));
+  return next;
+});
 
 const getFocus = async () => (await local.get('focus')).focus ?? null;
 const tellFocus = async (focus) => { for (const tab of await chrome.tabs.query({ active: true })) tell(tab.id, { type: 'focus', focus }); };
@@ -84,9 +124,10 @@ function checkFocus() {
     if (worked) award('focus');
   });
 }
-chrome.alarms.onAlarm.addListener(({ name }) => (name === 'focus' ? checkFocus() : name === 'chat' ? checkChat() : schedule()));
+chrome.alarms.onAlarm.addListener(({ name }) => (name === 'focus' ? checkFocus() : name === 'tasks' ? checkTasks() : name === 'chat' ? checkChat() : schedule()));
 chrome.notifications.onClicked.addListener(async (id) => {
   chrome.notifications.clear(id);
+  if (id.startsWith('task:')) { const t = (await local.get(id))[id]; if (t) { await local.set({ openNote: t.noteId }); handlers['open-window'](); } return; }
   if (!id.startsWith('reminder:')) return;
   const r = (await local.get(id))[id];
   if (!r) return;
@@ -102,7 +143,7 @@ async function isActive(tab) {
 }
 const tell = (tabId, message) => chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(() => null);
 const backpack = Thunder.createBackpack(local), notes = Thunder.createNotesStore(local);
-const PRIVATE = new Set(['shot', 'shot-save', 'shot-remove', 'restore', 'restore-shot']);
+const PRIVATE = new Set(['shot', 'shot-save', 'shot-remove', 'restore', 'restore-shot', 'task-add', 'task-done', 'task-more', 'task-text', 'task-remove', 'pad']);
 const changeSettings = (change) => inTurn(async () => { await local.set({ settings: { ...await getSettings(), ...change } }); });
 const award = (what) => inTurn(async () => {
   const { progress, news, gifts, big } = Thunder.award((await local.get('progress')).progress, what);
@@ -142,8 +183,8 @@ function checkChat() {
 async function tellActive() {
   const win = await chrome.windows.getLastFocused(NORMAL).catch(() => null);
   const tabs = await chrome.tabs.query({});
-  const [focus, { unseen }, { pin = null }] = await Promise.all([getFocus(), readReminders(), getState()]);
-  for (const tab of tabs) if (tab.active) tell(tab.id, { type: 'active', on: tab.windowId === win?.id, focus, unseen, pin });
+  const [focus, { unseen }, { pin = null }, list] = await Promise.all([getFocus(), readReminders(), getState(), littles()]);
+  for (const tab of tabs) if (tab.active) tell(tab.id, { type: 'active', on: tab.windowId === win?.id, focus, unseen, pin, littles: list });
   // The tab just left normally notices by itself; tell it anyway so there are never two.
   const left = tabs.filter((t) => !t.active && t.windowId === win?.id).sort((a, b) => b.lastAccessed - a.lastAccessed)[0];
   if (left) tell(left.id, { type: 'active', on: false });
@@ -171,8 +212,8 @@ async function keepShot(tab, blob, url) {
 const handlers = {
   async hello(_, sender) {
     await locked;
-    const [active, settings, state, focus, { unseen }, { progress }] = await Promise.all([isActive(sender.tab), getSettings(), getState(), getFocus(), readReminders(), local.get('progress')]);
-    return { active, settings, spot: state.lastSpot, pin: state.pin ?? null, focus, unseen, gifts: Thunder.unlocked(progress) };
+    const [active, settings, state, focus, { unseen }, { progress }, list] = await Promise.all([isActive(sender.tab), getSettings(), getState(), getFocus(), readReminders(), local.get('progress'), littles()]);
+    return { active, settings, spot: state.lastSpot, pin: state.pin ?? null, focus, unseen, littles: list, gifts: Thunder.unlocked(progress) };
   },
   'claim-hour': ({ key }) => changeState((s) => s.lastAnnouncedHour !== key && !!(s.lastAnnouncedHour = key)),
   'claim-greeting': ({ key }) => changeState((s) => s.lastGreeting !== key && !!(s.lastGreeting = key)),
@@ -293,6 +334,41 @@ const handlers = {
     if (action === 'later') { r.dueAt = Date.now() + SNOOZE; delete r.deliveredAt; } else r.seenAt = Date.now();
     await save([r]); chrome.notifications.clear(reminderKey(id));
   }).then(schedule),
+  'task-add': ({ noteId, text, due }) => inTurn(async () => {
+    const now = Date.now(), words = String(text ?? '').trim().slice(0, 300);
+    if (!words) throw new Error('Write what the task is first.');
+    if (!(due > now)) throw new Error('That time has already passed.');
+    await saveTasks([Thunder.newTask({ id: crypto.randomUUID(), noteId, text: words, due, who: (await getSettings()).characterId }, now)]);
+    return { ok: true };
+  }),
+  // Points come once for each task, and only while its little one is still around.
+  'task-done': async ({ id, on = true }) => {
+    const now = Date.now(); let earned = false;
+    await changeTask(id, (t) => { if (!on) { delete t.doneAt; return t; } if (t.doneAt) return null; earned = !t.counted && Thunder.taskStage(t, now) !== 'grave'; return { ...t, doneAt: now, ...(earned ? { counted: true } : {}) }; });
+    if (earned) award('little');
+    return { ok: true };
+  },
+  'task-more': async ({ id, due }) => { if (!(due > Date.now())) throw new Error('That time has already passed.'); await changeTask(id, (t) => Thunder.moveTask(t, due, Date.now())); return { ok: true }; },
+  'task-text': async ({ id, text }) => { const words = String(text ?? '').trim().slice(0, 300); if (words) await changeTask(id, (t) => ({ ...t, text: words })); return { ok: true }; },
+  'task-remove': ({ id }) => inTurn(async () => { await local.remove(taskKey(id)); chrome.notifications.clear(taskKey(id)); return { ok: true }; }),
+  // The page could not show the card of a little one: open its note if it was clicked, or tell in a notification.
+  'task-blocked': async ({ id, clicked }) => {
+    const t = (await local.get(taskKey(id)))[taskKey(id)];
+    if (!t || t.doneAt) return;
+    if (!clicked) return void notifyTask(t, Date.now());
+    await local.set({ openNote: t.noteId }); await handlers['open-window']();
+  },
+  // The notepad opens its form for a new task when it sees this.
+  'want-task': () => local.set({ wantTask: Date.now() }),
+  // color with all: every note gets it, and new ones too.
+  pad: async ({ pad, all }) => {
+    await inTurn(async () => {
+      const settings = await getSettings();
+      settings.pad = Thunder.cleanPad(pad, settings.pad); await local.set({ settings });
+      if (all) await local.set(Object.fromEntries(Object.entries(await local.get(null)).filter(([k]) => k.startsWith('note:')).map(([k, n]) => [k, { ...n, color: settings.pad.color }])));
+    });
+    return { ok: true };
+  },
   // The page could not show the card, so say it another way.
   'card-blocked': async () => notifyReminders((await readReminders()).reminders.filter((r) => r.deliveredAt && !r.seenAt)),
   spot: ({ x, pin }) => changeState((s) => { s.lastSpot = x; if (pin !== undefined) s.pin = pin; }),
@@ -310,6 +386,9 @@ chrome.tabs.onActivated.addListener(tellActive);
 chrome.windows.onFocusChanged.addListener((id) => { if (id !== chrome.windows.WINDOW_ID_NONE) tellActive(); });
 local.onChanged.addListener(async (changes) => {
   for (const key of Object.keys(changes)) if (key.startsWith('note:')) syncNote(key.slice(5));
+  const tasks = Object.entries(changes).filter(([k]) => k.startsWith('task:')).map(([, c]) => c);
+  // A note that is thrown away or brought back takes its little ones along.
+  if (tasks.length || Object.entries(changes).some(([k, c]) => k.startsWith('note:') && !c.newValue?.deletedAt !== !c.oldValue?.deletedAt)) { tellTasks(tasks.filter((c) => c.newValue?.doneAt && c.oldValue && !c.oldValue.doneAt).map((c) => c.newValue.id)); checkTasks(); }
   if (!changes.settings) return;
   checkChat();
   const settings = await getSettings();
@@ -337,5 +416,5 @@ chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {
 });
 
 // Runs whenever Chrome starts this worker, including at launch: catches anything missed while closed.
-schedule(); checkFocus(); checkChat();
-chrome.runtime.onStartup.addListener(() => { schedule(); checkFocus(); checkChat(); });
+schedule(); checkFocus(); checkChat(); checkTasks();
+chrome.runtime.onStartup.addListener(() => { schedule(); checkFocus(); checkChat(); checkTasks(); });

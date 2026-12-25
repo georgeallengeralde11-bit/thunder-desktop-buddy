@@ -1,7 +1,7 @@
 // Experience, achievements, daily tasks, presents and small finds. Counts only what the person does with the pet, never which pages they visit.
 (() => {
   const T = (globalThis.Thunder ??= {});
-  const XP = { screenshot: 5, note: 3, save: 3, focus: 25, pet: 1, command: 1, photo: 5, trick: 1, dress: 1, game: 5, dizzy: 0, offline: 0 }, TASK_XP = 10;
+  const XP = { screenshot: 5, note: 3, save: 3, focus: 25, pet: 1, command: 1, photo: 5, trick: 1, dress: 1, game: 5, dizzy: 0, offline: 0, little: 8 }, TASK_XP = 10;
   T.CARD = 10;                // stamps on a card
   T.FRIEND_AT = 20;           // achievements before Nova joins
   // Everything that has to be earned. What is not listed here is free.
@@ -41,6 +41,8 @@
     A('Getting things done', 'library', 'Tiny librarian', 'Save 25 things', 'save', 25, 'hat:scholar'),
     A('Getting things done', 'focused', 'Page turner', 'Finish a focus session', 'focus', 1, 'hat:headphones'),
     A('Getting things done', 'deep', 'Deep reader', 'Finish 10 focus sessions', 'focus', 10, 'hat:crown'),
+    A('Getting things done', 'parent', 'Proud parent', 'Finish a scheduled task in time', 'little', 1),
+    A('Getting things done', 'family', 'Big family', 'Finish 15 scheduled tasks in time', 'little', 15),
     A('Getting things done', 'pilot', 'Command pilot', 'Run 15 commands', 'command', 15),
     A('Collecting', 'todo', 'Nicely done', 'Finish 3 daily tasks', 'task', 3),
     A('Collecting', 'fullday', 'A full day', 'Finish all three tasks in one day', 'fullday', 1),
@@ -58,7 +60,7 @@
   T.TASKS = {
     care: [K('pats', 'Pat your buddy 3 times', 'pet', 3), K('tricks', 'Ask for 2 tricks', 'trick', 2), K('outfit', 'Try a different outfit', 'dress', 1), K('photo', 'Take a photo of your buddy', 'photo', 1)],
     play: [K('two', 'Play 2 games', 'game', 2), K('catch', 'Play Catch the treats', 'play:catch', 1), K('hide', 'Play Hide and seek', 'play:hide', 1), K('copy', 'Play Copy me', 'play:copy', 1), K('rps', 'Play Rock, paper, scissors', 'play:rps', 1), K('oxo', 'Play Tic-tac-toe', 'play:oxo', 1)],
-    useful: [K('shot', 'Take a screenshot', 'screenshot', 1), K('save', 'Put something in the backpack', 'save', 1), K('note', 'Write a note', 'note', 1), K('focus', 'Finish a focus session', 'focus', 1), K('command', 'Run a command', 'command', 1)],
+    useful: [K('shot', 'Take a screenshot', 'screenshot', 1), K('save', 'Put something in the backpack', 'save', 1), K('note', 'Write a note', 'note', 1), K('little', 'Finish a scheduled task', 'little', 1), K('focus', 'Finish a focus session', 'focus', 1), K('command', 'Run a command', 'command', 1)],
   };
   const ALL_TASKS = Object.values(T.TASKS).flat();
   T.FINDS = ['Smooth pebble', 'Acorn cap', 'Blue button', 'Lost key', 'Sea shell', 'Shiny bolt', 'Four-leaf clover', 'Paper star', 'Moon rock', 'Golden biscuit'];

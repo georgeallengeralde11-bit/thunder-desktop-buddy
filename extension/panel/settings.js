@@ -50,7 +50,7 @@
       el('h2', {}, 'Personality'),
       pick('Type', s().personality, Object.fromEntries(Object.entries(T.PERSONALITIES).map(([k, v]) => [k, v.label])), async (personality) => { await P.save({ personality }); about.textContent = T.PERSONALITIES[personality].about; }), about,
       pick('Random antics', s().frequency, { off: 'Never', calm: 'Seldom', normal: 'Normal', lively: 'Often' }, (frequency) => P.save({ frequency })),
-      check('Stay in one place', 'quiet'), check('Say hello', 'greetings'), check('Cheer me on and ask me questions', 'chats'), check('Ask me to play sometimes', 'invites'), check('Announce the time every hour', 'bannerOn'), 
+      check('Stay in one place', 'quiet'), check('Say hello', 'greetings'), check('Cheer me on and ask me questions', 'chats'), check('Ask me to play sometimes', 'invites'), check('Announce the time every hour', 'bannerOn'), check('Show little ones for scheduled tasks', 'littles'), 
       el('h2', {}, 'Hover and sound'),
       pick('When I point at my buddy', s().hover, T.HOVERS, (hover) => P.save({ hover }), (v) => (T.isOpen(progress, 'hover', v) ? null : T.howTo(`hover:${v}`))), check('Show the name when I point', 'nameTag'),
       check('Make sounds', 'sound'), check('Sounds for random antics too', 'soloSound'),

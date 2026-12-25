@@ -2,7 +2,7 @@
 // A backup may have been edited or damaged, so only fields known here are kept, and each is checked.
 (() => {
   const T = (globalThis.Thunder ??= {});
-  const LISTS = ['collections', 'sessions'], ONE_BY_ONE = /^(note|item|reminder):/;
+  const LISTS = ['collections', 'sessions'], ONE_BY_ONE = /^(note|item|reminder|task):/;
   const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
   const time = (v, now) => (Number.isFinite(v) && v > 0 ? Math.min(v, now) : now);
@@ -29,6 +29,7 @@
     const s = settings(given), ok = (k, test) => { if (k in s && !test(s[k])) delete s[k]; };
     ok('characterId', (v) => /^[a-z]{1,30}$/.test(v)); ok('hover', (v) => Object.hasOwn(T.HOVERS, v)); ok('personality', (v) => Object.hasOwn(T.PERSONALITIES, v));
     ok('frequency', (v) => ['off', 'calm', 'normal', 'lively'].includes(v)); ok('theme', (v) => ['auto', 'light', 'dark'].includes(v)); ok('volume', (v) => v >= 0 && v <= 1);
+    if (s.pad) s.pad = T.cleanPad(s.pad);
     for (const [g, action] of Object.entries(s.gestures ?? {})) if (action !== 'none' && !T.action(action)) delete s.gestures[g];
     for (const [k, v] of Object.entries(s.timer ?? {})) if (typeof v === 'number' && !(v >= 1 && v <= 240)) delete s.timer[k];
     for (const [k, [least, most]] of Object.entries({ scale: [0.5, 1.5], opacity: [0.3, 1] })) if (s.look && k in s.look && !(s.look[k] >= least && s.look[k] <= most)) delete s.look[k];
@@ -42,13 +43,15 @@
     return { since: time(p.since, now), xp: count(p.xp), counts: counts(p.counts), done: known(p.done, (x) => T.ACHIEVEMENTS.some((a) => a.id === x)), finds: counts(p.finds), stamps: Math.min(T.CARD - 1, count(p.stamps)), presents: count(p.presents), gifts: known(p.gifts, (x) => Object.hasOwn(T.GIFTS, x)), best: counts(p.best), lastDay: text(p.lastDay, 40), day: null };
   }
   const make = {
-    note: (n, key, now) => (n.deletedAt ? null : { id: key, title: text(n.title, 200), body: text(n.body, 500000), checklist: (Array.isArray(n.checklist) ? n.checklist : []).filter(plain).slice(0, 2000).map((c) => ({ ...(id(c.id) ? { id: c.id } : {}), text: text(c.text, 2000), done: c.done === true })), createdAt: time(n.createdAt, now), updatedAt: time(n.updatedAt, now), ...(web(n.url) ? { url: web(n.url), pageTitle: text(n.pageTitle, 300) } : {}) }),
+    note: (n, key, now) => (n.deletedAt ? null : { id: key, title: text(n.title, 200), body: text(n.body, 500000), checklist: (Array.isArray(n.checklist) ? n.checklist : []).filter(plain).slice(0, 2000).map((c) => ({ ...(id(c.id) ? { id: c.id } : {}), text: text(c.text, 2000), done: c.done === true })), createdAt: time(n.createdAt, now), updatedAt: time(n.updatedAt, now), ...(Object.hasOwn(T.PAD_COLORS, n.color ?? '') ? { color: n.color } : {}), ...(web(n.url) ? { url: web(n.url), pageTitle: text(n.pageTitle, 300) } : {}) }),
     item: (i, key, now) => {
       if (!['page', 'link', 'snippet', 'shot'].includes(i.kind) || (['page', 'link'].includes(i.kind) && !web(i.url))) return null;
       const flags = Object.fromEntries(['read', 'favourite', 'pinned'].filter((k) => typeof i[k] === 'boolean').map((k) => [k, i[k]]));
       return { id: key, kind: i.kind, title: text(i.title, 300), url: web(i.url), text: text(i.text, 20000), note: text(i.note, 20000), collection: id(i.collection) ?? '', ...flags, savedAt: time(i.savedAt, now),
         ...(i.kind === 'shot' ? { name: text(i.name, 120).replace(/[\\/:*?"<>|]/g, '-') || 'Screenshot.png', thumb: /^data:image\/(png|jpeg);base64,[\w+/=]+$/.test(i.thumb ?? '') ? i.thumb : '' } : {}) };
     },
+    // A task that ran out while the backup lay there comes back as a gravestone, without a fuss.
+    task: (t, key, now) => (id(t.noteId) && [t.due, t.from].every(Number.isFinite) && t.due > t.from ? { id: key, noteId: t.noteId, text: text(t.text, 300), who: /^[a-z]{1,30}$/.test(t.who) ? t.who : 'thunder', born: time(t.born, now), from: Math.min(t.from, now), age: t.age >= 0 && t.age <= 1 ? t.age : 0, due: t.due, ...(t.warnedAt || t.due <= now ? { warnedAt: now } : {}), ...(t.due <= now ? { toldAt: now } : {}), ...(t.doneAt ? { doneAt: time(t.doneAt, now) } : {}), ...(t.counted ? { counted: true } : {}) } : null),
     // Reminders that went by while the backup lay there stay quiet.
     reminder: (r, key, now) => (id(r.noteId) && Number.isFinite(r.dueAt) && typeof r.token === 'string' ? { id: key, noteId: r.noteId, token: text(r.token, 40), text: text(r.text, 2000), dueAt: r.dueAt, ...(r.deliveredAt || r.dueAt <= now ? { deliveredAt: now, seenAt: now } : {}) } : null),
   };
@@ -79,6 +82,7 @@
     const out = { ...data, collections: both('collections'), sessions: both('sessions') };
     if ((here.progress?.xp ?? 0) > (data.progress?.xp ?? 0)) delete out.progress;
     for (const k of Object.keys(data)) if (k.startsWith('note:') && here[k]?.updatedAt > data[k].updatedAt && !here[k].deletedAt) delete out[k];
+    for (const k of Object.keys(data)) if (k.startsWith('task:') && here[k]) delete out[k];   // it has moved on since
     return out;
   };
 })();
