@@ -1,6 +1,6 @@
 # Companion upgrade: checklist
 
-Every "Done" item has a check in `tests/` that passes. Version 1.0.0.
+Every "Done" item has a check in `tests/` that passes. Version 1.1.0.
 
 ## Done
 | Area | What works |
@@ -12,9 +12,12 @@ Every "Done" item has a check in `tests/` that passes. Version 1.0.0.
 | Backpack | Pictures, notes, reading list, text, links; search, collections, notes on pages, read marks, favourites |
 | Tools | Calculator, text tools, QR codes, focus timer with breaks, notes linked to a page |
 | Page help | Outline, page info, inspector, reading mode, selected-text bar, reading progress, link preview, return to where you stopped |
-| Personality | Six personalities, moods with cooldowns, greetings, sounds, nine hats, size, visibility, dark colours |
-| Rewards | Points, levels, eight achievements, ten things to find, photo booth |
+| Personality | Six personalities, moods with cooldowns, greetings, sounds, a wardrobe, size, visibility, dark colours |
+| Rewards | Points, levels, daily tasks, over 30 achievements, ten things to find, photo booth |
 | Commands and tabs | Command center, tab switcher, duplicates, grouping, saved sets, recently closed, page reminders |
+| Friends | Eight buddies to choose from, each with a trick, cheers and questions; five games on the page |
+| Notepad | Tabs, colours, paper, letters, text size with Shift + scroll |
+| Scheduled tasks | A little one grows with each task, calls 5 minutes before, and leaves a gravestone when time runs out |
 | Everyday | One search for actions, tabs, notes, saved things and sums; backup and restore; guide; welcome page |
 
 Tried on real websites on 25 December 2026: pypi.org, nodejs.org, rubygems.org, nuget.org, code.claude.com, packagist.org, hex.pm, jsr.io (its bot check only), pub.dev, bitbucket.org, maven.google.com.
